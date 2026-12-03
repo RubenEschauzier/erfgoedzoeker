@@ -25,6 +25,10 @@ export class SearchResponseCacheStore {
     }
   }
 
+  clear(): void {
+    this.responses.clear();
+  }
+
   setSearchKey(
     q: string,
     page: number,

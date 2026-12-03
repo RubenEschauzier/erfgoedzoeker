@@ -31,6 +31,8 @@
           </div>
         </div>
 
+        <app-result-source-switch />
+
         @if (store.error()) {
           <div class="mt-6">
             <app-error-alert [message]="store.error()!" />

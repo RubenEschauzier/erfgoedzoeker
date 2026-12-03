@@ -19,6 +19,7 @@
           "type": "string",
           "enum": [
             "graphql",
+            "sparql-federation",
             "rest",
             "mock"
           ]
@@ -31,6 +32,50 @@
           ],
           "description": "Required when type is \"graphql\" or \"rest\". Not used when type is \"mock\".",
           "type": "string"
+        },
+        "federationMembers": {
+          "title": "Federation members",
+          "examples": [
+            [
+              {
+                "type": "sparql",
+                "value": "https://sparql.ldmax.nl/Q2798268"
+              },
+              {
+                "type": "file",
+                "value": "https://data.tracelimburg.nl/decoraties/download/schemaorg.nq"
+              }
+            ]
+          ],
+          "description": "RDF sources (SPARQL endpoints, data dumps) to federate over. Required when type is \"sparql-federation\". Not used otherwise.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "sparql",
+                  "file"
+                ],
+                "title": "Source type",
+                "description": "\"sparql\" for a SPARQL endpoint, \"file\" for an RDF document such as a data dump (e.g. .nq, .ttl). Passed to Comunica as the forced source type, so the source is not probed to detect its type."
+              },
+              "value": {
+                "type": "string",
+                "format": "uri",
+                "title": "Source URL",
+                "description": "URL of the SPARQL endpoint or RDF document."
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "additionalProperties": false,
+            "title": "Federation member",
+            "description": "An RDF source to federate over."
+          }
         }
       },
       "required": [

@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { ViewType } from '@erfgoedzoeker/config-schema';
-import { distinctUntilChanged, filter, map } from 'rxjs';
+import { distinctUntilChanged, filter, map, Subscription } from 'rxjs';
 import { ApiService } from '../../api/api.service';
 import { NodeModel } from '../../node/types/node.model';
 import { Facet } from '../types/facet';
@@ -46,6 +46,7 @@ export class SearchStore {
   prevPage = signal<string | undefined>(undefined);
   currentView = signal<ViewType>(this.viewService.getDefaultViewType());
   currentSort = signal<string | null>(null);
+  private searchSubscription?: Subscription;
   private searchParams = signal<Params>(
     loadSearchParamsFromSessionStorage() || {},
   );
@@ -56,6 +57,12 @@ export class SearchStore {
 
   getSearchParams(): Params {
     return this.searchParams();
+  }
+
+  /** Runs the current search again, bypassing the cache (e.g. after the API changed what it returns). */
+  refresh(): void {
+    this.searchCache.clear();
+    this.performSearch(this.searchTerm(), this.currentPage());
   }
 
   private initSearchOnUrlChanges(): void {
@@ -122,6 +129,9 @@ export class SearchStore {
   }
 
   private performSearch(term: string, page: number = 1): void {
+    // A newer search replaces the previous one, so a slow older response can't overwrite it.
+    this.searchSubscription?.unsubscribe();
+
     let trimmedTerm = term.trim();
 
     if (!trimmedTerm) {
@@ -153,7 +163,7 @@ export class SearchStore {
     this.loading.set(true);
     this.error.set(null);
 
-    this.searchApiService
+    this.searchSubscription = this.searchApiService
       .search({
         q: trimmedTerm,
         size: pageSize,

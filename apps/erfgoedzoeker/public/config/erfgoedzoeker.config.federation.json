@@ -1,0 +1,644 @@
+{
+  "$schema": "./erfgoedzoeker.config.schema.json",
+  "api": {
+    "type": "sparql-federation",
+    "baseUrl": "https://data.erfgoedzoeker.nl/graphql",
+    "federationMembers": [
+      { "type": "sparql", "value": "https://sparql.ldmax.nl/Q2798268" },
+      { "type": "sparql", "value": "https://sparql.ldmax.nl/Q110996022" },
+      { "type": "sparql", "value": "http://localhost:7001" }
+    ]
+  },
+  "filters": [
+    {
+      "name": "publisher",
+      "label": "Organisatie",
+      "icon": "archive",
+      "type": "facet"
+    },
+    {
+      "name": "dataset",
+      "label": "Organisatie",
+      "icon": "archive",
+      "type": "facet",
+      "hidden": true
+    },
+    {
+      "name": "type",
+      "label": "Soort object",
+      "icon": "grid",
+      "hidden": true,
+      "type": "facet"
+    },
+    {
+      "name": "additionalType",
+      "label": "Soort object",
+      "icon": "grid",
+      "type": "facet"
+    },
+    {
+      "name": "about",
+      "label": "Onderwerp",
+      "icon": "info",
+      "type": "facet"
+    },
+    {
+      "name": "material",
+      "label": "Materiaal",
+      "icon": "package",
+      "type": "facet"
+    },
+    {
+      "name": "creator",
+      "label": "Vervaardiger",
+      "icon": "user",
+      "type": "facet"
+    },
+    {
+      "name": "contributor",
+      "label": "Bijdrager",
+      "icon": "user",
+      "type": "facet",
+      "hidden": true
+    },
+    {
+      "name": "dateCreated",
+      "label": "Vervaardigingsdatum",
+      "icon": "calendar",
+      "type": "dateRange"
+    },
+    {
+      "name": "locationCreated",
+      "label": "Vervaardigingsplaats",
+      "icon": "map-pin",
+      "type": "facet"
+    },
+    {
+      "name": "contentLocation",
+      "label": "Locatie",
+      "icon": "map-pin",
+      "type": "facet"
+    },
+    {
+      "name": "subject",
+      "label": "Onderwerp",
+      "icon": "tag",
+      "type": "facet"
+    },
+    {
+      "name": "genre",
+      "label": "Genre",
+      "icon": "tag",
+      "type": "facet"
+    },
+    {
+      "name": "license",
+      "label": "Licentie",
+      "icon": "file-text",
+      "type": "facet",
+      "hidden": true
+    },
+    {
+      "name": "hasMedia",
+      "label": "Met afbeelding",
+      "icon": "image",
+      "type": "facet"
+    },
+    {
+      "name": "hasCoordinates",
+      "label": "Met coördinaten",
+      "icon": "map-pin",
+      "type": "facet",
+      "hidden": true
+    },
+    {
+      "name": "hasDateCreated",
+      "label": "Met vervaardigingsdatum",
+      "icon": "calendar",
+      "type": "facet",
+      "hidden": true
+    },
+    {
+      "name": "isPartOf",
+      "label": "-",
+      "hidden": true,
+      "type": "facet"
+    }
+  ],
+  "views": {
+    "views": [
+      {
+        "type": "list",
+        "componentId": "list-view",
+        "icon": "list",
+        "label": "Lijst weergave",
+        "options": {
+          "pageSize": 10,
+          "showPagination": true,
+          "showResultsCount": true
+        },
+        "presentationConfig": {
+          "showArrowIndicator": true,
+          "widgets": [
+            {
+              "id": "image-thumb-left",
+              "properties": ["associatedMedia"],
+              "componentId": "image-gallery-widget",
+              "options": {
+                "showPropertyLabel": false,
+                "position": "left",
+                "maxThumbnails": 1,
+                "enableLightbox": false,
+                "noPadding": true
+              }
+            },
+            {
+              "id": "name",
+              "properties": ["name"],
+              "componentId": "link-widget",
+              "options": {
+                "showPropertyLabel": false,
+                "asH2": true,
+                "bold": true
+              }
+            },
+            {
+              "id": "description-without-label",
+              "properties": ["description"],
+              "componentId": "link-widget",
+              "options": {
+                "propertyLabel": "Beschrijving",
+                "showPropertyLabel": false,
+                "maxLength": 200
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "grid",
+        "componentId": "grid-view",
+        "icon": "grid",
+        "label": "Grid weergave",
+        "options": {
+          "pageSize": 20,
+          "showPagination": true,
+          "showResultsCount": true
+        },
+        "presentationConfig": {
+          "showArrowIndicator": true,
+          "widgets": [
+            {
+              "id": "image-thumb",
+              "properties": ["associatedMedia"],
+              "componentId": "image-gallery-widget",
+              "options": {
+                "showPropertyLabel": false,
+                "position": "top",
+                "maxThumbnails": 1,
+                "enableLightbox": false,
+                "noPadding": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "map",
+        "componentId": "map-view",
+        "icon": "map",
+        "label": "Kaart weergave",
+        "options": {
+          "pageSize": 100,
+          "showPagination": false,
+          "showResultsCount": true,
+          "showSort": false,
+          "forcedFilters": {
+            "hasCoordinates": ["true"]
+          }
+        },
+        "presentationConfig": {
+          "widgets": [
+            {
+              "id": "image-thumb",
+              "properties": ["associatedMedia"],
+              "componentId": "image-gallery-widget",
+              "options": {
+                "showPropertyLabel": false,
+                "position": "top",
+                "maxThumbnails": 1,
+                "enableLightbox": false,
+                "noPadding": true
+              }
+            },
+            {
+              "id": "name",
+              "properties": ["name"],
+              "componentId": "link-widget",
+              "options": {
+                "showPropertyLabel": false,
+                "asH2": true,
+                "bold": true
+              }
+            },
+            {
+              "id": "description-without-label",
+              "properties": ["description"],
+              "componentId": "link-widget",
+              "options": {
+                "propertyLabel": "Beschrijving",
+                "showPropertyLabel": false,
+                "maxLength": 200
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "timeline",
+        "componentId": "timeline-view",
+        "icon": "calendar",
+        "label": "Tijdlijn weergave",
+        "options": {
+          "pageSize": 10,
+          "showPagination": true,
+          "showResultsCount": true,
+          "defaultSort": "dateCreated:asc",
+          "forcedFilters": {
+            "hasDateCreated": ["true"]
+          }
+        },
+        "presentationConfig": {
+          "showArrowIndicator": true,
+          "widgets": [
+            {
+              "id": "image-thumb-left",
+              "properties": ["associatedMedia"],
+              "componentId": "image-gallery-widget",
+              "options": {
+                "showPropertyLabel": false,
+                "position": "left",
+                "maxThumbnails": 1,
+                "enableLightbox": false,
+                "noPadding": true
+              }
+            },
+            {
+              "id": "name",
+              "properties": ["name"],
+              "componentId": "link-widget",
+              "options": {
+                "showPropertyLabel": false,
+                "asH2": true,
+                "bold": true
+              }
+            },
+            {
+              "id": "description-without-label",
+              "properties": ["description"],
+              "componentId": "link-widget",
+              "options": {
+                "propertyLabel": "Beschrijving",
+                "showPropertyLabel": false,
+                "maxLength": 200
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "defaultView": "grid"
+  },
+  "detailsPresentation": {
+    "widgets": [
+      {
+        "id": "hideProperties",
+        "properties": [
+          "label",
+          "sdDatePublished",
+          "hasMedia",
+          "isPartOf",
+          "iiifManifest",
+          "associatedMedia",
+          "type",
+          "hasCoordinates",
+          "authority",
+          "fetchedAt",
+          "dataset"
+        ],
+        "componentId": "text-widget",
+        "hidden": true
+      },
+      {
+        "id": "name",
+        "properties": ["name"],
+        "componentId": "link-widget",
+        "options": {
+          "showPropertyLabel": false,
+          "asH2": true,
+          "bold": true
+        }
+      },
+      {
+        "id": "description-header",
+        "properties": ["description"],
+        "componentId": "link-widget",
+        "options": {
+          "showPropertyLabel": false,
+          "largeFont": true
+        }
+      },
+      {
+        "id": "alternate-name",
+        "properties": ["alternateName"],
+        "componentId": "text-widget",
+        "options": {
+          "propertyLabel": "Alternatieve naam",
+          "largeFont": true
+        }
+      },
+      {
+        "id": "text",
+        "properties": ["text"],
+        "componentId": "text-widget",
+        "options": {
+          "propertyLabel": "Tekst",
+          "icon": "file-text"
+        }
+      },
+      {
+        "id": "media",
+        "properties": ["iiifManifest", "associatedMedia"],
+        "componentId": "media-widget",
+        "options": {
+          "showPropertyLabel": false,
+          "position": "left",
+          "iiifViewer": "tify",
+          "iiifProperty": "iiifManifest",
+          "imageProperty": "associatedMedia"
+        }
+      },
+      {
+        "id": "additional-type",
+        "properties": ["additionalType"],
+        "componentId": "link-widget",
+        "options": {
+          "propertyLabel": "Soort",
+          "icon": "grid"
+        }
+      },
+      {
+        "id": "license",
+        "properties": ["license"],
+        "componentId": "literal-link-widget",
+        "options": {
+          "propertyLabel": "Licentie",
+          "icon": "file-text",
+          "isExternal": true
+        }
+      },
+      {
+        "id": "has-occupation",
+        "properties": ["hasOccupation"],
+        "componentId": "link-widget",
+        "options": {
+          "propertyLabel": "Beroep",
+          "icon": "briefcase"
+        }
+      },
+      {
+        "id": "genre",
+        "properties": ["genre"],
+        "componentId": "link-widget",
+        "options": {
+          "propertyLabel": "Genre",
+          "icon": "tag"
+        }
+      },
+      {
+        "id": "about",
+        "properties": ["about"],
+        "componentId": "link-widget",
+        "options": {
+          "propertyLabel": "Over",
+          "icon": "info"
+        }
+      },
+      {
+        "id": "location",
+        "properties": ["location", "contentLocation", "locationCreated"],
+        "componentId": "map-widget",
+        "options": {
+          "propertyLabel": "Locatie",
+          "icon": "map-pin",
+          "showOriginalLink": true
+        }
+      },
+      {
+        "id": "birth-place",
+        "properties": ["birthPlace"],
+        "componentId": "map-widget",
+        "options": {
+          "propertyLabel": "Geboorteplaats",
+          "icon": "map-pin",
+          "showOriginalLink": true
+        }
+      },
+      {
+        "id": "death-place",
+        "properties": ["deathPlace"],
+        "componentId": "map-widget",
+        "options": {
+          "propertyLabel": "Plaats van overlijden",
+          "icon": "map-pin",
+          "showOriginalLink": true
+        }
+      },
+      {
+        "id": "material",
+        "properties": ["material"],
+        "componentId": "link-widget",
+        "options": {
+          "propertyLabel": "Materiaal",
+          "icon": "package"
+        }
+      },
+      {
+        "id": "creator",
+        "properties": ["creator"],
+        "componentId": "link-widget",
+        "options": {
+          "propertyLabel": "Vervaardiger",
+          "icon": "user"
+        }
+      },
+      {
+        "id": "contributor",
+        "componentId": "link-widget",
+        "properties": ["contributor"],
+        "options": {
+          "showPropertyLabel": true,
+          "propertyLabel": "Bijdrager",
+          "icon": "user",
+          "position": "main",
+          "propertyPath": "contributor"
+        },
+        "hidden": true
+      },
+      {
+        "id": "date-created",
+        "properties": ["dateCreated"],
+        "componentId": "date-widget",
+        "options": {
+          "propertyLabel": "Vervaardigingsdatum",
+          "icon": "calendar"
+        }
+      },
+      {
+        "id": "birth-date",
+        "properties": ["birthDate"],
+        "componentId": "date-widget",
+        "options": {
+          "propertyLabel": "Geboortedatum",
+          "icon": "calendar"
+        }
+      },
+      {
+        "id": "death-date",
+        "properties": ["deathDate"],
+        "componentId": "date-widget",
+        "options": {
+          "propertyLabel": "Overlijdensdatum",
+          "icon": "calendar"
+        }
+      },
+      {
+        "id": "geo",
+        "properties": ["geo"],
+        "componentId": "map-widget",
+        "options": {}
+      },
+      {
+        "id": "address",
+        "properties": ["address"],
+        "componentId": "address-widget",
+        "options": {
+          "propertyLabel": "Adres",
+          "icon": "home"
+        }
+      },
+      {
+        "id": "address-country",
+        "properties": ["addressCountry"],
+        "componentId": "text-widget",
+        "options": {
+          "propertyLabel": "Land",
+          "icon": "map-pin"
+        }
+      },
+      {
+        "id": "latitude",
+        "properties": ["latitude"],
+        "componentId": "text-widget",
+        "options": {
+          "propertyLabel": "Breedtegraad",
+          "icon": "map-pin"
+        }
+      },
+      {
+        "id": "longitude",
+        "properties": ["longitude"],
+        "componentId": "text-widget",
+        "options": {
+          "propertyLabel": "Lengtegraad",
+          "icon": "map-pin"
+        }
+      },
+      {
+        "id": "fallback",
+        "componentId": "link-widget",
+        "isFallback": true
+      },
+      {
+        "id": "is-based-on",
+        "properties": ["isBasedOn"],
+        "componentId": "link-widget",
+        "options": {
+          "propertyLabel": "Gebaseerd op",
+          "icon": "external-link"
+        }
+      },
+      {
+        "id": "referring-nodes",
+        "properties": ["id"],
+        "componentId": "referring-nodes-widget",
+        "options": {
+          "propertyLabel": "Verwijzende objecten",
+          "icon": "link"
+        }
+      },
+      {
+        "id": "size",
+        "properties": ["size"],
+        "componentId": "size-widget",
+        "options": {
+          "propertyLabel": "Afmetingen",
+          "icon": "maximize"
+        }
+      },
+      {
+        "id": "separator",
+        "componentId": "separator-widget",
+        "options": {
+          "showPropertyLabel": false
+        }
+      },
+      {
+        "id": "identifier",
+        "properties": ["identifier"],
+        "componentId": "identifier-widget",
+        "options": {
+          "propertyLabel": "ID",
+          "icon": "hash",
+          "excludePropertyIds": [
+            "https://data.axiell.com/vocabulary#Priref",
+            "https://id.tracelimburg.nl/decoraties/dataset/decorbladen",
+            "https://www.kb.nl/geheugen-van-nederland",
+            "http://www.wikidata.org/entity/P8091"
+          ]
+        }
+      },
+      {
+        "id": "publisher",
+        "properties": ["publisher"],
+        "componentId": "link-widget",
+        "options": {
+          "propertyLabel": "Organisatie",
+          "icon": "archive"
+        }
+      },
+      {
+        "id": "sameAs",
+        "properties": ["sameAs"],
+        "componentId": "literal-link-widget",
+        "options": {
+          "propertyLabel": "Zelfde als",
+          "icon": "external-link",
+          "isExternal": true
+        },
+        "hidden": true
+      },
+      {
+        "id": "idAsLink",
+        "properties": ["id"],
+        "componentId": "literal-link-widget",
+        "options": {
+          "propertyLabel": "Bron link",
+          "icon": "external-link",
+          "isExternal": true
+        }
+      }
+    ]
+  },
+  "imagePaths": ["image", "thumbnailUrl", "associatedMedia.thumbnailUrl"]
+}

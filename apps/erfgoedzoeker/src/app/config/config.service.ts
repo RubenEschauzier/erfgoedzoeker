@@ -1,6 +1,7 @@
 import { computed, Injectable, signal } from '@angular/core';
 import {
   ErfgoedzoekerConfig,
+  FederationMember,
   FilterConfig,
 } from '@erfgoedzoeker/config-schema';
 
@@ -12,6 +13,10 @@ export class ConfigService {
 
   readonly apiType = computed(() => this.config()?.api.type ?? 'graphql');
   readonly apiBaseUrl = computed(() => this.config()?.api.baseUrl ?? '');
+  readonly federationMembers = computed(
+    (): FederationMember[] => this.config()?.api.federationMembers ?? [],
+  );
+
   readonly filters = computed(
     (): FilterConfig[] => this.config()?.filters ?? [],
   );

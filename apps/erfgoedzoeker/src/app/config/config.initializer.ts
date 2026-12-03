@@ -5,11 +5,22 @@ import { ErfgoedzoekerConfigSchema } from '@erfgoedzoeker/config-schema';
 import { firstValueFrom } from 'rxjs';
 import { ConfigService } from './config.service';
 
+/**
+ * Optional build-time override of the config file path, set via `define` in a
+ * build configuration in angular.json (e.g. the `federation` configuration).
+ */
+declare const ERFGOEDZOEKER_CONFIG_PATH: string | undefined;
+
+const DEFAULT_CONFIG_PATH = '/config/erfgoedzoeker.config.json';
+
 export async function initializeAppConfig(): Promise<void> {
   const configService = inject(ConfigService);
   const http = inject(HttpClient);
   const router = inject(Router);
-  const configPath = '/config/erfgoedzoeker.config.json';
+  const configPath =
+    typeof ERFGOEDZOEKER_CONFIG_PATH === 'string'
+      ? ERFGOEDZOEKER_CONFIG_PATH
+      : DEFAULT_CONFIG_PATH;
 
   const redirectWithError = async (message: string): Promise<void> => {
     configService.setLoadError(message);

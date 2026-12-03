@@ -16,6 +16,7 @@ import { initializeAppConfig } from './config/config.initializer';
 import { ConfigService } from './config/config.service';
 import { appRoutes } from './routing/app.routes';
 import { ErfgoedzoekerUrlSerializer } from './routing/erfgoedzoeker-url-serializer';
+import { SparqlFederationApiService } from './api/sparql-federation-api.service';
 
 registerLocaleData(localeNl);
 
@@ -29,20 +30,23 @@ export const appConfig: ApplicationConfig = {
     GraphqlApiService,
     RestApiService,
     MockApiService,
+    SparqlFederationApiService,
     {
       provide: ApiService,
       useFactory: (
         config: ConfigService,
+        sparqlFederation: SparqlFederationApiService,
         graphql: GraphqlApiService,
         rest: RestApiService,
         mock: MockApiService,
       ) => {
         const type = config.apiType();
+        if (type === 'sparql-federation') return sparqlFederation;
         if (type === 'rest') return rest;
         if (type === 'mock') return mock;
         return graphql;
       },
-      deps: [ConfigService, GraphqlApiService, RestApiService, MockApiService],
+      deps: [ConfigService, SparqlFederationApiService, GraphqlApiService, RestApiService, MockApiService],
     },
     provideAppInitializer(initializeAppConfig),
   ],
