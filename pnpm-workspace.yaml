@@ -11,6 +11,7 @@ allowBuilds:
   esbuild: true
   lmdb: true
   msgpackr-extract: true
+  pnpm: true
   tify: true
 
 # >>> Comunica from GitHub (next/minor), not npm. Packed from ../comunica by ../comunica-packs/pack.mjs,

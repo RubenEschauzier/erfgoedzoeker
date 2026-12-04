@@ -1,13 +1,13 @@
 import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    inject,
 } from '@angular/core';
 import {
-  ResultSource,
-  ResultSourceService,
-} from '../../../api/result-source.service';
+    ResultSource,
+    ResultSourceService,
+} from '../../../api/sparql/source-comparison.service';
 import { ConfigService } from '../../../config/config.service';
 import { SearchStore } from '../../state/search.store';
 

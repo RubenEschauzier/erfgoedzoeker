@@ -1,7 +1,9 @@
 import type { Bindings } from '@comunica/types';
-import { SEARCHABLE_FIELDS, SearchableField } from './sparql-text-search';
+import { defaultSearchableFields, SearchableField } from './sparql/sparql-text-search';
 
 /**
+ * TODO: Probably delete this if limit and order by works
+ * 
  * Ranks the records found by MATCH_TEMPLATE by relevance, as an approximation of the GraphQL
  * integration layer's relevance order (Elasticsearch). For each search word, a record scores
  *
@@ -30,7 +32,7 @@ export function rankMatches(
   forms: string[],
   options: { fields?: SearchableField[]; matchAllWords?: boolean } = {},
 ): string[] {
-  const fields = options.fields ?? SEARCHABLE_FIELDS;
+  const fields = options.fields ?? defaultSearchableFields;
   // Per record, per word: the best match quality per field.
   const records = new Map<string, Map<string, Map<number, number>>>();
 

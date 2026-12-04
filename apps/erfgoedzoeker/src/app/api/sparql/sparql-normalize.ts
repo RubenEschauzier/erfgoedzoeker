@@ -2,9 +2,9 @@ import type { Bindings } from '@comunica/types';
 import type * as RDF from '@rdfjs/types';
 import { termToString } from 'rdf-string';
 import { uniqTerms } from 'rdf-terms';
-import { MaybeMultiple } from '../data-utils/value-normalization.util';
-import { NodeModel } from '../node/types/node.model';
-import { SearchResponse } from '../search/types/search-response';
+import { MaybeMultiple } from '../../data-utils/value-normalization.util';
+import { NodeModel } from '../../node/types/node.model';
+import { SearchResponse } from '../../search/types/search-response';
 
 /**
  * How query rows map onto NodeModel properties. A RECORD_FIELDS_TEMPLATE row holds one value:

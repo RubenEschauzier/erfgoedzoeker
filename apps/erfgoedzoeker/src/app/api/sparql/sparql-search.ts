@@ -4,9 +4,9 @@ import type { Bindings } from '@comunica/types';
 import { FederationMember } from '@erfgoedzoeker/config-schema';
 import { DataFactory } from 'rdf-data-factory';
 import { termToString } from 'rdf-string-ttl';
-import { SearchResponse } from '../search/types/search-response';
+import { SearchResponse } from '../../search/types/search-response';
+import { rankMatches } from '../sparql-ranking';
 import { toLinkedIds, toSearchResponseFromBindings } from './sparql-normalize';
-import { rankMatches } from './sparql-ranking';
 import {
   fillTemplate,
   LINKED_FIELDS_TEMPLATE,
@@ -38,16 +38,26 @@ export async function searchSparql(
   signal: AbortSignal,
 ): Promise<SparqlSearchResult> {
   const { searchTerm, page, perPage, preferredLanguage } = params;
+  console.log(page)
+  console.log(perPage)
   const query = (sparql: string) => runQuery(engine, sparql, sources, signal);
 
   const matchStart = performance.now();
+//   console.log(    fillTemplate(MATCH_TEMPLATE, {
+//       textSearch: await buildTextSearchPattern(searchTerm),
+//       limit: `LIMIT ${perPage}`,
+//       offset: `OFFSET ${(page - 1)*perPage}`,
+//     }),
+// )
   const matches = await query(
     fillTemplate(MATCH_TEMPLATE, {
-      textSearch: buildTextSearchPattern(searchTerm),
+      textSearch: await buildTextSearchPattern(searchTerm),
+      limit: ``,
+      offset: ``,
     }),
   );
   // Like GraphQL, every word must occur (words that occur nowhere are ignored).
-  const ranked = rankMatches(matches, toSearchForms(searchTerm), {
+  const ranked = rankMatches(matches, await toSearchForms(searchTerm), {
     matchAllWords: true,
   });
   const matchMs = Math.round(performance.now() - matchStart);

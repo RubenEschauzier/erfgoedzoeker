@@ -30,6 +30,7 @@
     "@comunica/context-entries": "5.5.1",
     "@comunica/query-sparql": "5.5.1",
     "@comunica/types": "5.5.1",
+    "multilingual-stemmer": "^2.2.1",
     "@erfgoedzoeker/config-schema": "workspace:*",
     "@erfgoedzoeker/icon-registry": "workspace:*",
     "@ng-icons/core": "^35.0.1",

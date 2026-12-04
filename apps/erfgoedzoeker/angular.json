@@ -29,6 +29,11 @@
                 "glob": "**/*",
                 "input": "node_modules/leaflet/dist/images",
                 "output": "assets/leaflet"
+              },
+              {
+                "glob": "index_bg.wasm",
+                "input": "node_modules/multilingual-stemmer/dist/browser",
+                "output": "."
               }
             ],
             "styles": [

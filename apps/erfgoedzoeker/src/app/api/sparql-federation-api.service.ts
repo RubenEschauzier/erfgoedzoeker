@@ -38,10 +38,9 @@ import {
   SearchTermsQuery,
   SearchTermsQueryVariables,
 } from './graphql/generated';
-import { ResultSourceService } from './result-source.service';
-import { compareSearchResults, logSearchComparison } from './search-comparison';
-import type { SparqlSearchResult } from './sparql-search';
-import { SparqlSearchClient } from './sparql-search-client';
+import { compareSearchResults, logSearchComparison, ResultSourceService } from './sparql/source-comparison.service';
+import type { SparqlSearchResult } from './sparql/sparql-search';
+import { SparqlSearchClient } from './sparql/sparql-search-client';
 
 const SPARQL_TIMEOUT_MS = 30_000;
 
@@ -54,11 +53,7 @@ export class SparqlFederationApiService extends ApiService {
   private readonly preferredLanguage: string = inject(LOCALE_ID).split('-')[0];
   private readonly resultSource = inject(ResultSourceService);
 
-  // No worker without federation members (this service is also constructed for other API types).
-  private readonly sparql =
-    this.federationMembers().length > 0
-      ? new SparqlSearchClient(this.federationMembers())
-      : undefined;
+  private sparql?: SparqlSearchClient;
   private previousSparqlSearch?: AbortController;
 
   /**
@@ -109,7 +104,9 @@ export class SparqlFederationApiService extends ApiService {
   private sparqlSearch(
     query: SearchQuery,
   ): Promise<SparqlSearchResult> | undefined {
-    if (!this.sparql) return undefined;
+    const sources = this.federationMembers();
+    if (sources.length === 0) return undefined;
+    this.sparql ??= new SparqlSearchClient(sources);
 
     this.previousSparqlSearch?.abort();
     this.previousSparqlSearch = new AbortController();

@@ -1,26 +1,51 @@
-import { normalizeToFirst } from '../data-utils/value-normalization.util';
-import { NodeModel } from '../node/types/node.model';
-import { SearchResponse } from '../search/types/search-response';
+import { Injectable, signal } from '@angular/core';
+import { normalizeToFirst } from '../../data-utils/value-normalization.util';
+import { NodeModel } from '../../node/types/node.model';
+import { SearchResponse } from '../../search/types/search-response';
 
 /**
- * DEV-ONLY: compares one page of GraphQL search results with one page of SPARQL (Comunica)
- * results for the same query, matched on record id (both use the same record IRIs).
+ * Allows switching between which integration layer's results are shown.
+ * Both run regardless of the switch, to allow side-by-side comparison in browser console.
  */
-export interface SearchComparison {
-  searchTerm: string | undefined;
-  graphql: { totalItems: number; pageSize: number; ms: number };
-  sparql: { totalItems: number; pageSize: number; matchMs: number; fieldsMs: number };
-  inBoth: string[];
-  onlyGraphql: string[];
-  onlySparql: string[];
-  /** Rank-by-rank rows for console.table. */
-  sideBySide: {
-    graphql: string;
-    graphqlInSparqlPage: boolean | '';
-    sparql: string;
-    sparqlInGraphqlPage: boolean | '';
-  }[];
+export type ResultSource = 'graphql' | 'sparql';
+
+const STORAGE_KEY = 'erfgoedzoeker.resultSource';
+
+@Injectable({ providedIn: 'root' })
+export class ResultSourceService {
+  private readonly current = signal<ResultSource>(loadResultSource());
+  readonly source = this.current.asReadonly();
+
+  set(source: ResultSource): void {
+    this.current.set(source);
+    try {
+      localStorage.setItem(STORAGE_KEY, source);
+    } catch {
+    }
+  }
 }
+
+function loadResultSource(): ResultSource {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === 'sparql'
+      ? 'sparql'
+      : 'graphql';
+  } catch {
+    return 'graphql';
+  }
+}
+
+
+
+/**
+ * Compares the results produced by graphql and sparql backends. For comparison purposes
+ * during pilot only
+ * @param searchTerm The string search term used for both queries
+ * @param graphql Graphql response
+ * @param sparql Sparql response
+ * @param timings Time taken by each query execution
+ * @returns The comparison data
+ */
 
 export function compareSearchResults(
   searchTerm: string | undefined,
@@ -61,6 +86,11 @@ export function compareSearchResults(
   };
 }
 
+function label(node: NodeModel): string {
+  const name = normalizeToFirst<string>(node.name);
+  return name ? `${name} <${node.id}>` : `<${node.id}>`;
+}
+
 export function logSearchComparison(comparison: SearchComparison): void {
   const { searchTerm, graphql, sparql, inBoth, onlyGraphql, onlySparql } = comparison;
   console.log(onlySparql)
@@ -76,7 +106,19 @@ export function logSearchComparison(comparison: SearchComparison): void {
   console.groupEnd();
 }
 
-function label(node: NodeModel): string {
-  const name = normalizeToFirst<string>(node.name);
-  return name ? `${name} <${node.id}>` : `<${node.id}>`;
+
+export interface SearchComparison {
+  searchTerm: string | undefined;
+  graphql: { totalItems: number; pageSize: number; ms: number };
+  sparql: { totalItems: number; pageSize: number; matchMs: number; fieldsMs: number };
+  inBoth: string[];
+  onlyGraphql: string[];
+  onlySparql: string[];
+  /** Rank-by-rank rows for console.table. */
+  sideBySide: {
+    graphql: string;
+    graphqlInSparqlPage: boolean | '';
+    sparql: string;
+    sparqlInGraphqlPage: boolean | '';
+  }[];
 }

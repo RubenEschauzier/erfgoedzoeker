@@ -31,5 +31,8 @@
       "typescript": "$typescript"
     }
   },
-  "packageManager": "pnpm@12.3.4"
+  "packageManager": "pnpm@12.3.4",
+  "dependencies": {
+    "pnpm": "^12.25.1"
+  }
 }

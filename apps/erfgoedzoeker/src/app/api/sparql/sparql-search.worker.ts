@@ -1,16 +1,16 @@
 // Must run before Comunica's dependencies load.
-import './worker-global';
+import '../worker-global';
 
 import { QueryEngine } from '@comunica/query-sparql';
 import { FederationMember } from '@erfgoedzoeker/config-schema';
 import {
-  runQuery,
-  searchSparql,
-  type SparqlSearchParams,
+    runQuery,
+    searchSparql,
+    type SparqlSearchParams,
 } from './sparql-search';
 import type {
-  SparqlWorkerReply,
-  SparqlWorkerRequest,
+    SparqlWorkerReply,
+    SparqlWorkerRequest,
 } from './sparql-search-client';
 
 // Typed as Worker: same postMessage/onmessage API as the worker scope (the app tsconfig has no webworker lib).
@@ -35,8 +35,15 @@ scope.onmessage = ({ data }: MessageEvent<SparqlWorkerRequest>) => {
   }
 };
 
-/** Loads the sources (e.g. RDF dumps) before the first search arrives. */
-function warmUp(): Promise<unknown> {
+// After startup, send ready message. This prevents race conditions where
+// messages get swallowed due to the worker still starting-up.
+scope.postMessage({ type: 'ready' } satisfies SparqlWorkerReply);
+
+/**
+ * Loads and caches the sources in Comunica before the first search
+ * @returns Promise with query result, should only be awaited not consumed
+ */
+async function warmUp(): Promise<unknown> {
   const query = 'SELECT * WHERE { ?s ?p ?o } LIMIT 1';
   return runQuery(engine, query, sources, new AbortController().signal).catch(
     (error) => console.error('SPARQL warm-up failed', error),
@@ -49,13 +56,14 @@ async function search(id: number, params: SparqlSearchParams): Promise<void> {
   try {
     await warmedUp;
     reply({
+      type: 'result',
       id,
       result: await searchSparql(engine, sources, params, controller.signal),
     });
   } catch (error) {
     if (!controller.signal.aborted) {
       console.error('SPARQL search failed', error);
-      reply({ id, error: String(error) });
+      reply({ type: 'error', id, error: String(error) });
     }
   } finally {
     running.delete(id);

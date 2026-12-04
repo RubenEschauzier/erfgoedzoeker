@@ -24,6 +24,21 @@ Connect it to an [NDE-compatible integration layer](https://docs.erfgoedzoeker.n
 - [Node.js](https://nodejs.org/) v20.19.0 (or newer) and [pnpm](https://pnpm.io/)
 - An integration layer endpoint (see above)
 
+## Starting and Installing (UPDATED)
+
+Clone the repository, install dependencies, and build the application.
+
+```bash
+pnpm install
+pnpm -r --filter '@erfgoedzoeker/app...' run build
+pnpm start
+```
+
+Or when starting the federation-based app:
+```
+npm run start:federation
+```
+
 ## Installation
 
 Clone the repository and install dependencies:
