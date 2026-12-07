@@ -8,6 +8,8 @@ export interface SearchResponse {
     id: string;
     type: 'OrderedCollection';
     totalItems: number;
+    /** False while totalItems is a lower bound from an unfinished result stream. */
+    totalItemsExact?: boolean;
     first?: string;
     last?: string;
     facets?: Facet[];

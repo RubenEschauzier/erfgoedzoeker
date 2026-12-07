@@ -9,5 +9,6 @@ import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 })
 export class ResultsCount {
   totalResults = input.required<number>();
+  totalResultsExact = input(true);
   showingResults = input.required<number>();
 }

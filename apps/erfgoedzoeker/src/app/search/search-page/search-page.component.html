@@ -47,6 +47,7 @@
           @if (currentViewOptions().showResultsCount !== false) {
             <app-results-count
               [totalResults]="store.totalResults()"
+              [totalResultsExact]="store.totalResultsExact()"
               [showingResults]="store.results().length"
             />
           }
@@ -74,6 +75,7 @@
           <app-pagination
             [currentPage]="store.currentPage()"
             [totalItems]="store.totalResults()"
+            [totalItemsExact]="store.totalResultsExact()"
             [pageSize]="store.pageSize()"
             (pageChange)="goToPage($event)"
             (pageSizeChange)="changePageSize($event)"

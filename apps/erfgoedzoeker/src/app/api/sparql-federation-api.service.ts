@@ -2,7 +2,15 @@ import { inject, Injectable, LOCALE_ID, Signal } from '@angular/core';
 import { FederationMember } from '@erfgoedzoeker/config-schema';
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
 import { GraphQLClient } from 'graphql-request';
-import { defer, firstValueFrom, map, Observable } from 'rxjs';
+import {
+  defer,
+  firstValueFrom,
+  from,
+  map,
+  Observable,
+  shareReplay,
+  timeout,
+} from 'rxjs';
 import { ConfigService } from '../config/config.service';
 import { NodeModel } from '../node/types/node.model';
 import { ReferringNodesResponse } from '../search/types/referring-node';
@@ -38,7 +46,11 @@ import {
   SearchTermsQuery,
   SearchTermsQueryVariables,
 } from './graphql/generated';
-import { compareSearchResults, logSearchComparison, ResultSourceService } from './sparql/source-comparison.service';
+import {
+  compareSearchResults,
+  logSearchComparison,
+  ResultSourceService,
+} from './sparql/source-comparison.service';
 import type { SparqlSearchResult } from './sparql/sparql-search';
 import { SparqlSearchClient } from './sparql/sparql-search-client';
 
@@ -66,11 +78,13 @@ export class SparqlFederationApiService extends ApiService {
       const graphql = this.graphqlSearch(query);
       const sparql = this.sparqlSearch(query);
       if (sparql) {
-        this.logComparison(query, graphql, sparql);
+        this.logComparison(query, graphql, firstValueFrom(sparql));
       }
-      const shown =
-        sparql && this.resultSource.source() === 'sparql' ? sparql : graphql;
-      return shown.then(({ response }) => response);
+      const shown: Observable<{ response: SearchResponse }> =
+        sparql && this.resultSource.source() === 'sparql'
+          ? sparql
+          : from(graphql);
+      return shown.pipe(map(({ response }) => response));
     });
   }
 
@@ -100,26 +114,33 @@ export class SparqlFederationApiService extends ApiService {
     return { response, ms: Math.round(performance.now() - startedAt) };
   }
 
-  /** Starts the search in the worker and cancels the previous one; rejects after SPARQL_TIMEOUT_MS. */
+  /** Reuses the match stream across pages; only the first page response has a timeout. */
   private sparqlSearch(
     query: SearchQuery,
-  ): Promise<SparqlSearchResult> | undefined {
+  ): Observable<SparqlSearchResult> | undefined {
     const sources = this.federationMembers();
     if (sources.length === 0) return undefined;
     this.sparql ??= new SparqlSearchClient(sources);
 
     this.previousSparqlSearch?.abort();
     this.previousSparqlSearch = new AbortController();
-    const signal = AbortSignal.any([
-      this.previousSparqlSearch.signal,
-      AbortSignal.timeout(SPARQL_TIMEOUT_MS),
-    ]);
+    const signal = this.previousSparqlSearch.signal;
 
     const { page, perPage, searchTerm } = toSearchVariables(query);
-    return this.sparql.search(
-      { searchTerm, page, perPage, preferredLanguage: this.preferredLanguage },
-      signal,
-    );
+    return this.sparql
+      .search(
+        {
+          searchTerm,
+          page,
+          perPage,
+          preferredLanguage: this.preferredLanguage,
+        },
+        signal,
+      )
+      .pipe(
+        timeout({ first: SPARQL_TIMEOUT_MS }),
+        shareReplay({ bufferSize: 1, refCount: true }),
+      );
   }
 
   private logComparison(

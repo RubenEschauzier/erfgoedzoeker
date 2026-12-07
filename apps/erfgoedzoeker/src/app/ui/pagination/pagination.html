@@ -1,4 +1,4 @@
-@if (totalPages() > 1) {
+@if (totalPages() > 1 || !totalItemsExact()) {
 <nav
   class="flex flex-col items-center gap-4 mt-8 font-sans sm:flex-row sm:justify-between"
   role="navigation"
@@ -39,7 +39,7 @@
         [id]="pageInputId"
         type="number"
         min="1"
-        [max]="totalPages()"
+        [max]="totalItemsExact() ? totalPages() : null"
         [value]="currentPage()"
         (keydown.enter)="
           goToInputPage($any($event.target).value, $any($event.target))
@@ -47,7 +47,11 @@
         (blur)="goToInputPage($any($event.target).value, $any($event.target))"
         class="input input-sm w-20 text-center px-1"
       />
+      @if (totalItemsExact()) {
       <span>van {{ totalPages() }}</span>
+      } @else {
+      <span>(totaal nog onbekend)</span>
+      }
     </div>
 
     <button

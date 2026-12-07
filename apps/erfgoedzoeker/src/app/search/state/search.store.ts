@@ -37,6 +37,7 @@ export class SearchStore {
   searchTerm = signal('');
   results = signal<NodeModel[]>([]);
   totalResults = signal(0);
+  totalResultsExact = signal(true);
   facets = signal<Facet[]>([]);
   loading = signal(false);
   error = signal<string | null>(null);
@@ -155,7 +156,7 @@ export class SearchStore {
     );
 
     const cachedResponse = this.searchCache.get(searchKey);
-    if (cachedResponse) {
+    if (cachedResponse && cachedResponse.partOf.totalItemsExact === undefined) {
       this.applySearchResponse(cachedResponse);
       return;
     }
@@ -173,7 +174,10 @@ export class SearchStore {
       })
       .subscribe({
         next: (response: SearchResponse) => {
-          this.searchCache.set(searchKey, response);
+          // Arrival-order pages only stay stable within the worker's current session.
+          if (response.partOf.totalItemsExact === undefined) {
+            this.searchCache.set(searchKey, response);
+          }
           this.applySearchResponse(response);
 
           console.log('Search results:', response);
@@ -186,6 +190,7 @@ export class SearchStore {
           this.loading.set(false);
           this.results.set([]);
           this.totalResults.set(0);
+          this.totalResultsExact.set(true);
           this.facets.set([]);
         },
       });
@@ -194,6 +199,7 @@ export class SearchStore {
   private applySearchResponse(response: SearchResponse): void {
     this.results.set(response.orderedItems);
     this.totalResults.set(response.partOf.totalItems);
+    this.totalResultsExact.set(response.partOf.totalItemsExact !== false);
     this.facets.set(response.partOf.facets || []);
     this.nextPage.set(response.next);
     this.prevPage.set(response.prev);

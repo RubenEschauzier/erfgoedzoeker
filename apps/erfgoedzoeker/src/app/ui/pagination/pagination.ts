@@ -26,6 +26,7 @@ let nextInstanceId = 0;
 export class Pagination {
   currentPage = input.required<number>();
   totalItems = input.required<number>();
+  totalItemsExact = input(true);
   pageSize = input.required<number>();
   pageSizeOptions = input(DEFAULT_PAGE_SIZE_OPTIONS);
   label = input('Pagination');
@@ -53,11 +54,13 @@ export class Pagination {
   });
 
   protected readonly hasNext = computed(() => {
-    return this.currentPage() < this.totalPages();
+    return !this.totalItemsExact() || this.currentPage() < this.totalPages();
   });
 
   goToPage(page: number): void {
-    const clampedPage = Math.min(Math.max(page, 1), this.totalPages());
+    const clampedPage = this.totalItemsExact()
+      ? Math.min(Math.max(page, 1), this.totalPages())
+      : Math.max(page, 1);
     if (clampedPage !== this.currentPage()) {
       this.pageChange.emit(clampedPage);
     }

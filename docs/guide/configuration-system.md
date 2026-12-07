@@ -51,6 +51,35 @@ flowchart TD
 
 The Zod schema is the single source of truth. It generates the JSON Schema and provides TypeScript types and runtime validation directly to the Erfgoedzoeker app. The Configurator uses the JSON Schema to render its form UI and outputs a JSON config file that the app loads at startup.
 
+## SPARQL Federation Streaming
+
+The federation worker warms its Comunica source cache before searching. Its streaming
+implementation (`sparql-search-streaming.ts`) retains one match query for the current
+search term, with no `OFFSET`, `LIMIT`, or `ORDER BY`. Record IRIs are deduplicated in
+arrival order. Once enough unique IRIs arrive for the requested page, the worker
+fetches that page's attributes while continuing to consume the match stream.
+
+Pages use stable arrival order within a search session, not global relevance ranking.
+The query's existing any-word matching is retained; the original ranker's all-known-words
+filter is not applied. Arrival order may differ after restarting the search.
+
+The worker sends a complete requested page, not individual bindings. If matching is
+unfinished, it later sends the same page with the final count. `SearchResponse.partOf.totalItemsExact`
+is `false` while the count is a lower bound; omission means the count is exact.
+The UI labels provisional counts and allows requesting the next page while matching
+continues. Streaming pages bypass the UI response cache because their order is only
+stable within the current worker session, even after the total becomes exact.
+
+Changing pages reuses collected IRIs; changing the search term cancels the old match
+stream. Only the current search session is retained in the worker, so memory usage
+grows with the number of unique matching IRIs, not the number of full records.
+Initial page responses retain the search timeout; the background stream is not
+cut off by that page timeout after a response has arrived.
+
+For comparison, set `STREAM_MATCHES` to `false` in `sparql-search.worker.ts` to use
+the unchanged `sparql-search.ts` implementation, which collects and ranks all
+matches before fetching page attributes.
+
 ## Modifying the Schema
 
 When adding or changing a configurable property, update the Zod schema in `packages/config-schema/src/`, then run `pnpm run generate:config-schema` to regenerate the JSON Schema. The Configurator and editor tooling pick up the changes automatically.

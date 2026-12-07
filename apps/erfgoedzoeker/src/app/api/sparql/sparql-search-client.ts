@@ -1,4 +1,5 @@
 import { FederationMember } from '@erfgoedzoeker/config-schema';
+import { Observable } from 'rxjs';
 import type { SparqlSearchParams, SparqlSearchResult } from './sparql-search';
 
 /** Runs SPARQL searches in a Web Worker, so Comunica's parsing and joining don't block the UI. */
@@ -36,13 +37,16 @@ export class SparqlSearchClient {
           }
           break;
         case 'result':
+        case 'complete':
         case 'error':
           this.pending.get(data.id)?.reply(data);
           break;
       }
     };
     this.worker.onerror = (event) => {
-      const error = new Error(event.message || 'SPARQL worker failed to start or crashed');
+      const error = new Error(
+        event.message || 'SPARQL worker failed to start or crashed',
+      );
       console.error('SPARQL worker failed to start or crashed', event);
       this.workerError = error;
       for (const [id, { reply }] of this.pending) {
@@ -52,35 +56,41 @@ export class SparqlSearchClient {
     };
   }
 
-  /** Aborting the signal cancels the search in the worker and rejects with the abort reason. */
+  /** Emits page-sized results; cancelling a page leaves the shared match stream intact. */
   search(
     params: SparqlSearchParams,
     signal: AbortSignal,
-  ): Promise<SparqlSearchResult> {
-    const id = this.nextId++;
-
-    return new Promise((resolve, reject) => {
-      if (signal.aborted) return reject(signal.reason);
-      if (this.workerError) return reject(this.workerError);
+  ): Observable<SparqlSearchResult> {
+    return new Observable((subscriber) => {
+      const id = this.nextId++;
+      if (signal.aborted) {
+        subscriber.error(signal.reason);
+        return;
+      }
+      if (this.workerError) {
+        subscriber.error(this.workerError);
+        return;
+      }
 
       const cancel = () => {
         this.pending.delete(id);
         if (this.ready) {
-          this.send({ type: 'cancel', id })
-        };
-        reject(signal.reason);
+          this.send({ type: 'cancel', id });
+        }
+        subscriber.error(signal.reason);
       };
       this.pending.set(id, {
         params,
         reply: (reply) => {
-          this.pending.delete(id);
-          signal.removeEventListener('abort', cancel);
           switch (reply.type) {
             case 'error':
-              reject(new Error(reply.error));
+              subscriber.error(new Error(reply.error));
               break;
             case 'result':
-              resolve(reply.result);
+              subscriber.next(reply.result);
+              break;
+            case 'complete':
+              subscriber.complete();
               break;
           }
         },
@@ -89,6 +99,11 @@ export class SparqlSearchClient {
       if (this.ready) {
         this.send({ type: 'search', id, params });
       }
+      return () => {
+        this.pending.delete(id);
+        signal.removeEventListener('abort', cancel);
+        if (this.ready && !this.workerError) this.send({ type: 'cancel', id });
+      };
     });
   }
 
@@ -97,7 +112,6 @@ export class SparqlSearchClient {
   }
 }
 
-
 export type SparqlWorkerRequest =
   | { type: 'init'; sources: FederationMember[] }
   | { type: 'search'; id: number; params: SparqlSearchParams }
@@ -105,6 +119,7 @@ export type SparqlWorkerRequest =
 
 type SparqlSearchReply =
   | { type: 'result'; id: number; result: SparqlSearchResult }
+  | { type: 'complete'; id: number }
   | { type: 'error'; id: number; error: string };
 
 export type SparqlWorkerReply = { type: 'ready' } | SparqlSearchReply;
