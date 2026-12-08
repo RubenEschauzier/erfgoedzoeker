@@ -276,6 +276,41 @@ export class SparqlFederationApiService extends ApiService {
     );
   }
 
+  graphqlDetails(id: string){
+    return this.request<NodeByIdQuery, NodeByIdQueryVariables>(
+      NodeByIdDocument,
+      { id },
+    ).pipe(
+      map((data) => {
+        const preferredLanguage = this.preferredLanguage;
+        const creativeWork = data.creativeWorks.items[0];
+        if (creativeWork)
+          return mapCreativeWork(creativeWork, preferredLanguage);
+
+        const dataset = data.datasets.items[0];
+        if (dataset) return mapDataset(dataset, preferredLanguage);
+
+        const occupation = data.occupations.items[0];
+        if (occupation) return mapOccupation(occupation, preferredLanguage);
+
+        const organization = data.organizations.items[0];
+        if (organization)
+          return mapOrganization(organization, preferredLanguage);
+
+        const person = data.persons.items[0];
+        if (person) return mapPerson(person, preferredLanguage);
+
+        const place = data.places.items[0];
+        if (place) return mapPlace(place, preferredLanguage);
+
+        const term = data.terms.items[0];
+        if (term) return mapTerm(term, preferredLanguage);
+
+        throw new Error(`No node found with id: ${id}`);
+      }),
+    );
+  }
+
   referringNodes(
     id: string,
     page: number,
