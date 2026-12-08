@@ -3,12 +3,9 @@ import type { QueryEngine } from '@comunica/query-sparql';
 import type { FederationMember } from '@erfgoedzoeker/config-schema';
 import { DataFactory } from 'rdf-data-factory';
 import { termToString } from 'rdf-string-ttl';
+import type { Bindings } from '@comunica/types';
+import type { SearchResponse } from '../../search/types/search-response';
 import { toLinkedIds, toSearchResponseFromBindings } from './sparql-normalize';
-import {
-  runQuery,
-  type SparqlSearchParams,
-  type SparqlSearchResult,
-} from './sparql-search';
 import {
   fillTemplate,
   LINKED_FIELDS_TEMPLATE,
@@ -19,21 +16,69 @@ import { buildTextSearchPattern } from './sparql-text-search';
 
 const DF = new DataFactory();
 
-/** Retains unique record IRIs in arrival order, sharing one match stream across pages. */
+export interface SparqlSearchParams {
+  searchTerm: string | undefined;
+  page: number;
+  perPage: number;
+  preferredLanguage: string;
+}
+
+export interface SparqlSearchResult {
+  response: SearchResponse;
+  matchMs: number;
+  fieldsMs: number;
+}
+
+/** Runs a query over all sources. Aborting the signal cancels its HTTP requests and stops the stream. */
+export async function runQuery(
+  engine: QueryEngine,
+  query: string,
+  sources: FederationMember[],
+  signal: AbortSignal,
+): Promise<Bindings[]> {
+  const stream = await engine.queryBindings(query, {
+    sources,
+    [KeysHttp.httpAbortSignal.name]: signal,
+  });
+  signal.throwIfAborted();
+
+  const stop = () => stream.destroy(signal.reason);
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    return await stream.toArray();
+  } finally {
+    signal.removeEventListener('abort', stop);
+  }
+}
+
+/**
+ * Ensures one stream is re-used across pages of search results to retain order
+ */
 export class SparqlMatchSession {
+  /** Matched record IRIs in arrival order. */
   private readonly ids = new Set<string>();
+  /** Field rows per record IRI, only filled in 'bindings' mode. */
+  private readonly rowsById = new Map<string, Bindings[]>();
+
   private readonly changed = new Set<() => void>();
   private readonly controller = new AbortController();
+
+  private readonly queryPromise: Promise<string>;
+
   private error?: Error;
   complete = false;
 
   constructor(
+    template: string,
+    mode: 'bindings' | 'ids',
     engine: QueryEngine,
     sources: FederationMember[],
     readonly searchTerm: string | undefined,
   ) {
-    void this.consume(engine, sources);
+    this.queryPromise = this.constructTemplate(searchTerm, template)
+    void this.consume(engine, sources, mode);
   }
+
 
   get totalItems(): number {
     return this.ids.size;
@@ -46,7 +91,15 @@ export class SparqlMatchSession {
   abort(): void {
     this.controller.abort();
   }
+  async constructTemplate(searchTerm: string | undefined, template: string): Promise<string> {
+    return fillTemplate(template, {
+      textSearch: await buildTextSearchPattern(searchTerm),
+      limit: '',
+      offset: '',
+    });
+  }
 
+  /** Waits until the page's records have arrived and returns their IRIs in arrival order. */
   async page(
     page: number,
     perPage: number,
@@ -56,6 +109,27 @@ export class SparqlMatchSession {
       () => this.ids.size >= page * perPage || this.complete,
       signal,
     );
+    return this.pageIds(page, perPage);
+  }
+
+  /**
+   * Waits until the record after the page has started arriving and returns the page's IRIs and field rows.
+   * A record's rows can arrive spread over the stream, so rows arriving later are missing from the page.
+   */
+  async pageBindings(
+    page: number,
+    perPage: number,
+    signal: AbortSignal,
+  ): Promise<{ ids: string[]; rows: Bindings[] }> {
+    await this.wait(
+      () => this.ids.size > page * perPage || this.complete,
+      signal,
+    );
+    const ids = this.pageIds(page, perPage);
+    return { ids, rows: ids.flatMap((id) => this.rowsById.get(id) ?? []) };
+  }
+
+  private pageIds(page: number, perPage: number): string[] {
     return [...this.ids].slice((page - 1) * perPage, page * perPage);
   }
 
@@ -66,14 +140,12 @@ export class SparqlMatchSession {
   private async consume(
     engine: QueryEngine,
     sources: FederationMember[],
+    mode: 'ids' | 'bindings',
   ): Promise<void> {
     const signal = this.controller.signal;
     try {
-      const query = fillTemplate(MATCH_TEMPLATE, {
-        textSearch: await buildTextSearchPattern(this.searchTerm),
-        limit: '',
-        offset: '',
-      });
+      const query = await this.queryPromise;
+      console.log(query)
       signal.throwIfAborted();
       const stream = await engine.queryBindings(query, {
         sources,
@@ -86,7 +158,15 @@ export class SparqlMatchSession {
         for await (const row of stream) {
           signal.throwIfAborted();
           const id = row.get('s');
-          if (id?.termType === 'NamedNode' && !this.ids.has(id.value)) {
+          if (id?.termType !== 'NamedNode') {
+            continue;
+          }
+          if (mode === 'bindings') {
+            const rows = this.rowsById.get(id.value) ?? [];
+            rows.push(row);
+            this.rowsById.set(id.value, rows);
+          }
+          if (!this.ids.has(id.value)) {
             this.ids.add(id.value);
             this.notify();
           }
@@ -99,8 +179,12 @@ export class SparqlMatchSession {
       }
     } catch (error) {
       this.error = error instanceof Error ? error : new Error(String(error));
-      if (!signal.aborted) console.error('SPARQL match stream failed', error);
+      if (!signal.aborted) {
+        console.error('SPARQL match stream failed', error);
+      }
     } finally {
+      // Final notify call with this.complete = true. This will make
+      // ready() return true thus remove the wait listeners
       this.notify();
     }
   }
@@ -108,13 +192,24 @@ export class SparqlMatchSession {
   private wait(ready: () => boolean, signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
       const check = () => {
-        if (!signal.aborted && !this.error && !ready()) return;
+        // If check is called and no updates yet, do nothing
+        if (!signal.aborted && !this.error && !ready()) {
+          return;
+        }
+        // Check will complete so remove changed listener
         this.changed.delete(check);
         signal.removeEventListener('abort', check);
-        if (signal.aborted) reject(signal.reason);
-        else if (this.error) reject(this.error);
-        else resolve();
+        if (signal.aborted) {
+          reject(signal.reason);
+        }
+        else if (this.error) {
+          reject(this.error);
+        }
+        else {
+          resolve();
+        }
       };
+      // Add this wait call to changed listeners
       this.changed.add(check);
       signal.addEventListener('abort', check, { once: true });
       check();
@@ -122,11 +217,94 @@ export class SparqlMatchSession {
   }
 
   private notify(): void {
-    for (const listener of this.changed) listener();
+    for (const listener of this.changed) {
+      listener();
+    }
   }
 }
 
-/** Yields an early page, then the same page with its exact total when matching finishes. */
+/** Runs a template with {{ids}} filled with the given IRIs; returns no rows without IRIs. */
+function lookupByIds(
+  engine: QueryEngine,
+  sources: FederationMember[],
+  template: string,
+  ids: string[],
+  signal: AbortSignal,
+): Promise<Bindings[]> {
+  if (ids.length === 0) {
+    return Promise.resolve([]);
+  }
+  const query = fillTemplate(template, {
+    ids: ids.map((id) => termToString(DF.namedNode(id))).join(' '),
+  });
+  return runQuery(engine, query, sources, signal);
+}
+
+/** Yields the result, then yields it again with the exact total once the match stream ends. */
+async function* withExactTotal(
+  result: SparqlSearchResult,
+  matches: SparqlMatchSession,
+  signal: AbortSignal,
+): AsyncGenerator<SparqlSearchResult> {
+  result.response.partOf.totalItemsExact = matches.complete;
+  yield result;
+  if (result.response.partOf.totalItemsExact) {
+    return;
+  }
+  await matches.finish(signal);
+  yield {
+    ...result,
+    response: {
+      ...result.response,
+      partOf: {
+        ...result.response.partOf,
+        totalItems: matches.totalItems,
+        totalItemsExact: true,
+      },
+    },
+  };
+}
+
+/**
+ * Produces a page from a session in 'bindings' mode, whose rows already hold the record fields,
+ * then updates it with the exact number of matches when the query finishes.
+ */
+export async function* searchCompleteSparqlStreaming(
+  engine: QueryEngine,
+  sources: FederationMember[],
+  params: SparqlSearchParams,
+  signal: AbortSignal,
+  matches: SparqlMatchSession,
+): AsyncGenerator<SparqlSearchResult> {
+  const { page, perPage, preferredLanguage } = params;
+  const matchStart = performance.now();
+  const { ids: pageIds, rows } = await matches.pageBindings(page, perPage, signal);
+  const matchMs = Math.round(performance.now() - matchStart);
+
+  const fieldsStart = performance.now();
+  const linkedBindings = await lookupByIds(
+    engine,
+    sources,
+    LINKED_FIELDS_TEMPLATE,
+    toLinkedIds(rows),
+    signal,
+  );
+  const fieldsMs = Math.round(performance.now() - fieldsStart);
+  const response = toSearchResponseFromBindings(rows, {
+    page,
+    perPage,
+    linkedBindings,
+    order: pageIds,
+    totalItems: matches.totalItems,
+    preferredLanguage,
+  });
+  yield* withExactTotal({ response, matchMs, fieldsMs }, matches, signal);
+}
+
+/**
+ * Produces a page from a session in 'ids' mode by fetching the page's fields,
+ * then updates it with the exact number of matches when the query finishes.
+ */
 export async function* searchSparqlStreaming(
   engine: QueryEngine,
   sources: FederationMember[],
@@ -139,23 +317,20 @@ export async function* searchSparqlStreaming(
   const pageIds = await matches.page(page, perPage, signal);
   const matchMs = Math.round(performance.now() - matchStart);
 
-  const lookup = (template: string, ids: string[]) =>
-    ids.length === 0
-      ? Promise.resolve([])
-      : runQuery(
-          engine,
-          fillTemplate(template, {
-            ids: ids.map((id) => termToString(DF.namedNode(id))).join(' '),
-          }),
-          sources,
-          signal,
-        );
-
   const fieldsStart = performance.now();
-  const fields = await lookup(RECORD_FIELDS_TEMPLATE, pageIds);
-  const linkedBindings = await lookup(
+  const fields = await lookupByIds(
+    engine,
+    sources,
+    RECORD_FIELDS_TEMPLATE,
+    pageIds,
+    signal,
+  );
+  const linkedBindings = await lookupByIds(
+    engine,
+    sources,
     LINKED_FIELDS_TEMPLATE,
     toLinkedIds(fields),
+    signal,
   );
   const fieldsMs = Math.round(performance.now() - fieldsStart);
   const response = toSearchResponseFromBindings(fields, {
@@ -166,22 +341,5 @@ export async function* searchSparqlStreaming(
     totalItems: matches.totalItems,
     preferredLanguage,
   });
-  response.partOf.totalItemsExact = matches.complete;
-  yield { response, matchMs, fieldsMs };
-
-  if (!response.partOf.totalItemsExact) {
-    await matches.finish(signal);
-    yield {
-      response: {
-        ...response,
-        partOf: {
-          ...response.partOf,
-          totalItems: matches.totalItems,
-          totalItemsExact: true,
-        },
-      },
-      matchMs,
-      fieldsMs,
-    };
-  }
+  yield* withExactTotal({ response, matchMs, fieldsMs }, matches, signal);
 }

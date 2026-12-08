@@ -1,6 +1,6 @@
 import { FederationMember } from '@erfgoedzoeker/config-schema';
 import { Observable } from 'rxjs';
-import type { SparqlSearchParams, SparqlSearchResult } from './sparql-search';
+import type { SparqlSearchParams, SparqlSearchResult } from './sparql-search-streaming';
 
 /** Runs SPARQL searches in a Web Worker, so Comunica's parsing and joining don't block the UI. */
 export class SparqlSearchClient {
@@ -28,7 +28,7 @@ export class SparqlSearchClient {
           if (this.ready || this.workerError) {
             return;
           }
-          // WASM initialization uses top-level await; messages sent before this
+          // WASM initialization uses top-level await, thus messages sent before this
           // handshake can arrive before the worker installs its message handler.
           this.send({ type: 'init', sources });
           this.ready = true;
@@ -102,7 +102,9 @@ export class SparqlSearchClient {
       return () => {
         this.pending.delete(id);
         signal.removeEventListener('abort', cancel);
-        if (this.ready && !this.workerError) this.send({ type: 'cancel', id });
+        if (this.ready && !this.workerError) {
+          this.send({ type: 'cancel', id });
+        }
       };
     });
   }

@@ -75,7 +75,7 @@ interface RecordAccumulator {
  *
  * @param page 1-based page number, as used by the rest of the app.
  * @param linkedBindings Rows with names/thumbnails of linked resources (see toLinkedIds).
- * @param order Record IRIs in the order to show them (e.g. from rankMatches). Records not in
+ * @param order Record IRIs in the order to show them (e.g. a page of SparqlMatchSession). Records not in
  *   it are left out. When omitted, records keep the order in which they first appear.
  * @param totalItems Total number of matching records, e.g. from MATCH_TEMPLATE.
  *   When omitted, it is estimated: a full page implies there is at least one more record.

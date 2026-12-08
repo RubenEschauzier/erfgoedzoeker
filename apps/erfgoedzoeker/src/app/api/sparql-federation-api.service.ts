@@ -51,7 +51,7 @@ import {
   logSearchComparison,
   ResultSourceService,
 } from './sparql/source-comparison.service';
-import type { SparqlSearchResult } from './sparql/sparql-search';
+import type { SparqlSearchResult } from './sparql/sparql-search-streaming';
 import { SparqlSearchClient } from './sparql/sparql-search-client';
 
 const SPARQL_TIMEOUT_MS = 30_000;
@@ -114,12 +114,18 @@ export class SparqlFederationApiService extends ApiService {
     return { response, ms: Math.round(performance.now() - startedAt) };
   }
 
-  /** Reuses the match stream across pages; only the first page response has a timeout. */
+  /**
+   * Use SPARQL federation to answer the text search. 
+   * @param query The search query entered by the user
+   * @returns 
+   */
   private sparqlSearch(
     query: SearchQuery,
   ): Observable<SparqlSearchResult> | undefined {
     const sources = this.federationMembers();
-    if (sources.length === 0) return undefined;
+    if (sources.length === 0) {
+      return undefined;
+    }
     this.sparql ??= new SparqlSearchClient(sources);
 
     this.previousSparqlSearch?.abort();
@@ -164,7 +170,6 @@ export class SparqlFederationApiService extends ApiService {
         ),
       )
       .catch(() => {
-        // The shown search reports its own error; the worker logs failed SPARQL searches.
       });
   }
 

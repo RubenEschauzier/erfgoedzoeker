@@ -1,21 +1,39 @@
 /**
  * SPARQL query templates for the sparql-federation API. Each template is a fixed query with
- * {{placeholders}} that are filled with fillTemplate(). Only generated, already-escaped SPARQL
- * goes into placeholders, never raw user input.
+ * {{placeholders}} that are filled with fillTemplate().
  *
- * A search runs in two steps:
- * 1. MATCH_TEMPLATE finds ALL matching records, with the text that matched, so they can be
- *    ranked in the app (sparql-ranking.ts) and the total is exact.
- * 2. RECORD_FIELDS_TEMPLATE and LINKED_FIELDS_TEMPLATE fetch the fields of only the records
- *    on the requested page.
+ * A search runs in one of two ways:
+ * - Split ('ids' mode): MATCH_TEMPLATE streams the matching records and
+ * other templates fetch fields of records in the requested page.
+ * - Combined ('bindings' mode): MATCH_FIELDS_TEMPLATE streams the matching records together
+ *   with their fields. LINKED_FIELDS_TEMPLATE is still needed for the linked resources.
  */
+
+/**
+ * All CreativeWorks matching {{textSearch}}, with the same fields as RECORD_FIELDS_TEMPLATE:
+ * one row per value, with the predicate in ?p and the value in ?o.
+ * {{limit}} and {{offset}} are complete SPARQL clauses or empty strings; they limit rows,
+ * not records.
+ */
+export const MATCH_FIELDS_TEMPLATE = `PREFIX s: <https://schema.org/>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+SELECT ?s ?p ?o WHERE {
+  { SELECT DISTINCT ?s WHERE {
+      ?s rdf:type s:CreativeWork .
+      {{textSearch}}
+  } }
+  { ?s ?p ?o . FILTER(?p IN (s:name, s:description, rdf:type, s:dateCreated, s:material, s:about, s:associatedMedia)) }
+}
+{{limit}}
+{{offset}}`;
+
 
 /**
  * All CreativeWorks matching {{textSearch}} (see buildTextSearchPattern). One row per
  * matching value: ?text is the value, ?field which searchable field it is in.
  * With an empty {{textSearch}}, every CreativeWork is returned once, without ?text.
  * {{limit}} and {{offset}} are complete SPARQL clauses or empty strings. Applying them
- * limits rows, not ranked records, so the current search leaves both empty.
+ * limits rows, not distinct records, so the current search leaves both empty.
  */
 export const MATCH_TEMPLATE = `PREFIX s: <https://schema.org/>
 PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -25,18 +43,6 @@ SELECT ?s ?field ?text WHERE {
 }
 {{limit}}
 {{offset}}`;
-
-/**
- * Counts distinct CreativeWorks matching {{textSearch}} before client-side ranking.
- * The current text pattern matches any search word, so this may differ from the
- * current ranked total for multi-word searches.
- */
-export const COUNT_TEMPLATE = `PREFIX s: <https://schema.org/>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-SELECT (COUNT(DISTINCT ?s) AS ?total) WHERE {
-  ?s rdf:type s:CreativeWork .
-  {{textSearch}}
-}`;
 
 /**
  * The fields shown in the search results, for the records in {{ids}} (space-separated IRIs
