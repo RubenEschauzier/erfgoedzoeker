@@ -93,7 +93,6 @@ function label(node: NodeModel): string {
 
 export function logSearchComparison(comparison: SearchComparison): void {
   const { searchTerm, graphql, sparql, inBoth, onlyGraphql, onlySparql } = comparison;
-  console.log(onlySparql)
   console.groupCollapsed(
     `[search comparison] "${searchTerm ?? ''}": GraphQL ${graphql.pageSize}/${graphql.totalItems} in ${graphql.ms} ms` +
       ` | SPARQL ${sparql.pageSize}/${sparql.totalItems} in ${sparql.matchMs + sparql.fieldsMs} ms` +

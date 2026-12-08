@@ -45,17 +45,11 @@ export class GraphqlApiService extends ApiService {
   private readonly preferredLanguage: string = inject(LOCALE_ID).split('-')[0];
 
   search(query: SearchQuery): Observable<SearchResponse> {
-    console.log(query);
     const { page, perPage, searchTerm } = toSearchVariables(query);
-    console.log(page)
-    console.log(perPage)
-    console.log(searchTerm)
     const where = query.filters
       ? toCreativeWorkWhere(query.filters)
       : undefined;
-    console.log(where)
     const orderBy = toCreativeWorkOrderBy(query.sort);
-    console.log(orderBy);
 
     // TODO: Consider if we might want to search through other types as well (eg Place, Person, etc).
     return this.request<

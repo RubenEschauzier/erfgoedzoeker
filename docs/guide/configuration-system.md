@@ -54,7 +54,7 @@ The Zod schema is the single source of truth. It generates the JSON Schema and p
 ## SPARQL Federation Streaming
 
 The federation worker warms its Comunica source cache before searching. Its streaming
-implementation (`sparql-search-streaming.ts`) retains one match query for the current
+implementation (`sparql-search-streaming.ts`, run in `sparql.worker.ts`) retains one match query for the current
 search term, with no `OFFSET`, `LIMIT`, or `ORDER BY`. Record IRIs are deduplicated in
 arrival order. Once enough unique IRIs arrive for the requested page, the worker
 fetches that page's attributes while continuing to consume the match stream.

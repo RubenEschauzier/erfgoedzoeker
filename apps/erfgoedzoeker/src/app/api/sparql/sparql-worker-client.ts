@@ -1,11 +1,24 @@
 import { FederationMember } from '@erfgoedzoeker/config-schema';
 import { Observable } from 'rxjs';
-import type { SparqlSearchParams, SparqlSearchResult } from './sparql-search-streaming';
+import type { SearchResponse } from '../../search/types/search-response';
+import type { SparqlAutocompleteParams } from './sparql-autocomplete';
+import type {
+  SparqlSearchParams,
+  SparqlSearchResult,
+} from './sparql-search-streaming';
 
-/** Runs SPARQL searches in a Web Worker, so Comunica's parsing and joining don't block the UI. */
-export class SparqlSearchClient {
+/** Operations the worker runs: their params and the results they emit. */
+export interface SparqlOperations {
+  search: { params: SparqlSearchParams; result: SparqlSearchResult };
+  autocomplete: { params: SparqlAutocompleteParams; result: SearchResponse };
+}
+
+export type SparqlOperation = keyof SparqlOperations;
+
+/** Runs SPARQL operations in a Web Worker, so Comunica's parsing and joining don't block the UI. */
+export class SparqlWorkerClient {
   private readonly worker = new Worker(
-    new URL('./sparql-search.worker', import.meta.url),
+    new URL('./sparql.worker', import.meta.url),
     {
       type: 'module',
     },
@@ -13,8 +26,8 @@ export class SparqlSearchClient {
   private readonly pending = new Map<
     number,
     {
-      params: SparqlSearchParams;
-      reply: (reply: SparqlSearchReply) => void;
+      request: SparqlRunRequest;
+      reply: (reply: SparqlOperationReply) => void;
     }
   >();
   private nextId = 0;
@@ -32,8 +45,8 @@ export class SparqlSearchClient {
           // handshake can arrive before the worker installs its message handler.
           this.send({ type: 'init', sources });
           this.ready = true;
-          for (const [id, { params }] of this.pending) {
-            this.send({ type: 'search', id, params });
+          for (const { request } of this.pending.values()) {
+            this.send(request);
           }
           break;
         case 'result':
@@ -56,11 +69,17 @@ export class SparqlSearchClient {
     };
   }
 
-  /** Emits page-sized results; cancelling a page leaves the shared match stream intact. */
-  search(
-    params: SparqlSearchParams,
+  /**
+   * Runs an operation in the worker and emits its results; aborting or unsubscribing cancels it.
+   * @param operation Which operation to run, e.g. 'search'.
+   * @param params The operation's params.
+   * @param signal Cancels the operation.
+   */
+  run<O extends SparqlOperation>(
+    operation: O,
+    params: SparqlOperations[O]['params'],
     signal: AbortSignal,
-  ): Observable<SparqlSearchResult> {
+  ): Observable<SparqlOperations[O]['result']> {
     return new Observable((subscriber) => {
       const id = this.nextId++;
       if (signal.aborted) {
@@ -72,6 +91,7 @@ export class SparqlSearchClient {
         return;
       }
 
+      const request = { type: 'run', id, operation, params } as SparqlRunRequest;
       const cancel = () => {
         this.pending.delete(id);
         if (this.ready) {
@@ -80,14 +100,14 @@ export class SparqlSearchClient {
         subscriber.error(signal.reason);
       };
       this.pending.set(id, {
-        params,
+        request,
         reply: (reply) => {
           switch (reply.type) {
             case 'error':
               subscriber.error(new Error(reply.error));
               break;
             case 'result':
-              subscriber.next(reply.result);
+              subscriber.next(reply.result as SparqlOperations[O]['result']);
               break;
             case 'complete':
               subscriber.complete();
@@ -97,7 +117,7 @@ export class SparqlSearchClient {
       });
       signal.addEventListener('abort', cancel, { once: true });
       if (this.ready) {
-        this.send({ type: 'search', id, params });
+        this.send(request);
       }
       return () => {
         this.pending.delete(id);
@@ -114,14 +134,28 @@ export class SparqlSearchClient {
   }
 }
 
+/** A request to run one operation, with params matching the operation. */
+export type SparqlRunRequest = {
+  [O in SparqlOperation]: {
+    type: 'run';
+    id: number;
+    operation: O;
+    params: SparqlOperations[O]['params'];
+  };
+}[SparqlOperation];
+
 export type SparqlWorkerRequest =
   | { type: 'init'; sources: FederationMember[] }
-  | { type: 'search'; id: number; params: SparqlSearchParams }
+  | SparqlRunRequest
   | { type: 'cancel'; id: number };
 
-type SparqlSearchReply =
-  | { type: 'result'; id: number; result: SparqlSearchResult }
+type SparqlOperationReply =
+  | {
+      type: 'result';
+      id: number;
+      result: SparqlOperations[SparqlOperation]['result'];
+    }
   | { type: 'complete'; id: number }
   | { type: 'error'; id: number; error: string };
 
-export type SparqlWorkerReply = { type: 'ready' } | SparqlSearchReply;
+export type SparqlWorkerReply = { type: 'ready' } | SparqlOperationReply;

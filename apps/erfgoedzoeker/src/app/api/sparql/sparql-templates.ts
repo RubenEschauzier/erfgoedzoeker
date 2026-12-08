@@ -68,6 +68,22 @@ SELECT ?o ?linkedP ?linkedO WHERE {
   FILTER(?linkedP IN (s:name, s:thumbnailUrl))
 }`;
 
+/**
+ * DefinedTerms with a name starting with {{prefix}} (a lowercase string literal, e.g. `"kera"`),
+ * case-insensitive. One row per matching name, in the ?s ?p ?o shape of RECORD_FIELDS_TEMPLATE,
+ * so a term with several matching names repeats. The filtered name pattern comes first so
+ * Comunica pushes it to each source and only joins rdf:type for the few matches.
+ * Has no LIMIT: the caller stops reading once it has enough distinct terms.
+ */
+export const AUTOCOMPLETE_TEMPLATE = `PREFIX s: <https://schema.org/>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+SELECT ?s ?p ?o WHERE {
+  ?s s:name ?o .
+  FILTER(STRSTARTS(LCASE(STR(?o)), {{prefix}}))
+  ?s rdf:type s:DefinedTerm .
+  BIND(s:name AS ?p)
+}`;
+
 /** Replaces every {{key}} in the template. Throws if a placeholder has no value. */
 export function fillTemplate(
   template: string,

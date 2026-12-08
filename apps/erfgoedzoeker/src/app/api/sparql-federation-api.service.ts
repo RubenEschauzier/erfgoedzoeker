@@ -51,10 +51,14 @@ import {
   logSearchComparison,
   ResultSourceService,
 } from './sparql/source-comparison.service';
-import type { SparqlSearchResult } from './sparql/sparql-search-streaming';
-import { SparqlSearchClient } from './sparql/sparql-search-client';
+import type {
+  SparqlSearchResult,
+  SparqlSearchStrategy,
+} from './sparql/sparql-search-streaming';
+import { SparqlWorkerClient } from './sparql/sparql-worker-client';
 
 const SPARQL_TIMEOUT_MS = 30_000;
+const SPARQL_SEARCH_STRATEGY: SparqlSearchStrategy = 'bindings';
 
 @Injectable()
 export class SparqlFederationApiService extends ApiService {
@@ -65,8 +69,10 @@ export class SparqlFederationApiService extends ApiService {
   private readonly preferredLanguage: string = inject(LOCALE_ID).split('-')[0];
   private readonly resultSource = inject(ResultSourceService);
 
-  private sparql?: SparqlSearchClient;
+  private sparql?: SparqlWorkerClient;
+
   private previousSparqlSearch?: AbortController;
+  private previousSparqlAutocomplete?: AbortController;
 
   /**
    * Runs the search on GraphQL and SPARQL and shows the source chosen in the UI; both are logged
@@ -115,33 +121,32 @@ export class SparqlFederationApiService extends ApiService {
   }
 
   /**
-   * Use SPARQL federation to answer the text search. 
+   * Use SPARQL federation to answer the text search.
    * @param query The search query entered by the user
-   * @returns 
+   * @returns The streamed pages, or undefined without federation members
    */
   private sparqlSearch(
     query: SearchQuery,
   ): Observable<SparqlSearchResult> | undefined {
-    const sources = this.federationMembers();
-    if (sources.length === 0) {
+    const client = this.sparqlClient();
+    if (!client) {
       return undefined;
     }
-    this.sparql ??= new SparqlSearchClient(sources);
-
     this.previousSparqlSearch?.abort();
     this.previousSparqlSearch = new AbortController();
-    const signal = this.previousSparqlSearch.signal;
 
     const { page, perPage, searchTerm } = toSearchVariables(query);
-    return this.sparql
-      .search(
+    return client
+      .run(
+        'search',
         {
           searchTerm,
+          strategy: SPARQL_SEARCH_STRATEGY,
           page,
           perPage,
           preferredLanguage: this.preferredLanguage,
         },
-        signal,
+        this.previousSparqlSearch.signal,
       )
       .pipe(
         timeout({ first: SPARQL_TIMEOUT_MS }),
@@ -173,9 +178,47 @@ export class SparqlFederationApiService extends ApiService {
       });
   }
 
+  /** Suggests terms from the source chosen in the UI, like search(). */
   autocomplete(query: SearchQuery): Observable<SearchResponse> {
-    const { page, perPage, searchTerm } = toSearchVariables(query);
+    return defer(() =>
+      this.resultSource.source() === 'sparql'
+        ? (this.sparqlAutocomplete(query) ?? this.graphqlAutocomplete(query))
+        : this.graphqlAutocomplete(query),
+    );
+  }
 
+  /**
+   * Suggests DefinedTerms whose name starts with the search term, from the SPARQL federation.
+   * @param query The search query entered by the user
+   * @returns The suggestions, or undefined without federation members
+   */
+  private sparqlAutocomplete(
+    query: SearchQuery,
+  ): Observable<SearchResponse> | undefined {
+    const client = this.sparqlClient();
+    if (!client) {
+      return undefined;
+    }
+    this.previousSparqlAutocomplete?.abort();
+    this.previousSparqlAutocomplete = new AbortController();
+
+    const { page, perPage, searchTerm } = toSearchVariables(query);
+    return client
+      .run(
+        'autocomplete',
+        {
+          searchTerm,
+          page,
+          perPage,
+          preferredLanguage: this.preferredLanguage,
+        },
+        this.previousSparqlAutocomplete.signal,
+      )
+      .pipe(timeout({ first: SPARQL_TIMEOUT_MS }));
+  }
+
+  private graphqlAutocomplete(query: SearchQuery): Observable<SearchResponse> {
+    const { page, perPage, searchTerm } = toSearchVariables(query);
     return this.request<SearchTermsQuery, SearchTermsQueryVariables>(
       SearchTermsDocument,
       { query: searchTerm, page, perPage },
@@ -186,6 +229,16 @@ export class SparqlFederationApiService extends ApiService {
         ),
       ),
     );
+  }
+
+  /** The worker client, created on first use; undefined without federation members. */
+  private sparqlClient(): SparqlWorkerClient | undefined {
+    const sources = this.federationMembers();
+    if (sources.length === 0) {
+      return undefined;
+    }
+    this.sparql ??= new SparqlWorkerClient(sources);
+    return this.sparql;
   }
 
   details(id: string): Observable<NodeModel> {

@@ -9,6 +9,7 @@ import { toLinkedIds, toSearchResponseFromBindings } from './sparql-normalize';
 import {
   fillTemplate,
   LINKED_FIELDS_TEMPLATE,
+  MATCH_FIELDS_TEMPLATE,
   MATCH_TEMPLATE,
   RECORD_FIELDS_TEMPLATE,
 } from './sparql-templates';
@@ -16,8 +17,15 @@ import { buildTextSearchPattern } from './sparql-text-search';
 
 const DF = new DataFactory();
 
+/**
+ * How a search fetches record fields. 'ids': the match query returns IRIs and each page fetches
+ * its fields. 'bindings': the match query returns the fields along with the IRIs.
+ */
+export type SparqlSearchStrategy = 'ids' | 'bindings';
+
 export interface SparqlSearchParams {
   searchTerm: string | undefined;
+  strategy: SparqlSearchStrategy;
   page: number;
   perPage: number;
   preferredLanguage: string;
@@ -57,7 +65,7 @@ export async function runQuery(
 export class SparqlMatchSession {
   /** Matched record IRIs in arrival order. */
   private readonly ids = new Set<string>();
-  /** Field rows per record IRI, only filled in 'bindings' mode. */
+  /** Field rows per record IRI, only filled with the 'bindings' strategy. */
   private readonly rowsById = new Map<string, Bindings[]>();
 
   private readonly changed = new Set<() => void>();
@@ -72,14 +80,16 @@ export class SparqlMatchSession {
   complete = false;
 
   constructor(
-    template: string,
-    mode: 'bindings' | 'ids',
+    readonly strategy: SparqlSearchStrategy,
     engine: QueryEngine,
     sources: FederationMember[],
     readonly searchTerm: string | undefined,
   ) {
-    this.queryPromise = this.constructTemplate(searchTerm, template)
-    void this.consume(engine, sources, mode);
+    this.queryPromise = this.constructTemplate(
+      searchTerm,
+      SEARCH_STRATEGIES[strategy].matchTemplate,
+    );
+    void this.consume(engine, sources);
   }
 
 
@@ -157,12 +167,10 @@ export class SparqlMatchSession {
   private async consume(
     engine: QueryEngine,
     sources: FederationMember[],
-    mode: 'ids' | 'bindings',
   ): Promise<void> {
     const signal = this.controller.signal;
     try {
       const query = await this.queryPromise;
-      console.log(query)
       signal.throwIfAborted();
       const stream = await engine.queryBindings(query, {
         sources,
@@ -181,7 +189,7 @@ export class SparqlMatchSession {
           if (id?.termType !== 'NamedNode') {
             continue;
           }
-          if (mode === 'bindings') {
+          if (this.strategy === 'bindings') {
             const rows = this.rowsById.get(id.value) ?? [];
             rows.push(row);
             this.rowsById.set(id.value, rows);
@@ -286,7 +294,7 @@ async function* withExactTotal(
 }
 
 /**
- * Produces a page from a session in 'bindings' mode, whose rows already hold the record fields,
+ * Produces a page from a session with the 'bindings' strategy, whose rows already hold the record fields,
  * then updates it with the exact number of matches when the query finishes.
  */
 export async function* searchCompleteSparqlStreaming(
@@ -324,7 +332,7 @@ export async function* searchCompleteSparqlStreaming(
 }
 
 /**
- * Produces a page from a session in 'ids' mode by fetching the page's fields,
+ * Produces a page from a session with the 'ids' strategy by fetching the page's fields,
  * then updates it with the exact number of matches when the query finishes.
  */
 export async function* searchSparqlStreaming(
@@ -368,3 +376,21 @@ export async function* searchSparqlStreaming(
   });
   yield* withExactTotal({ response, matchMs, fieldsMs }, matches, signal);
 }
+
+/**
+ * The match template and page producer of each strategy, which only work together:
+ * MATCH_TEMPLATE returns ?field ?text, MATCH_FIELDS_TEMPLATE returns ?p ?o.
+ */
+export const SEARCH_STRATEGIES: Record<
+  SparqlSearchStrategy,
+  {
+    matchTemplate: string;
+    producePages: typeof searchSparqlStreaming;
+  }
+> = {
+  ids: { matchTemplate: MATCH_TEMPLATE, producePages: searchSparqlStreaming },
+  bindings: {
+    matchTemplate: MATCH_FIELDS_TEMPLATE,
+    producePages: searchCompleteSparqlStreaming,
+  },
+};
