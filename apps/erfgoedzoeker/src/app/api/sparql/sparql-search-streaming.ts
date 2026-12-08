@@ -65,6 +65,9 @@ export class SparqlMatchSession {
 
   private readonly queryPromise: Promise<string>;
 
+  /** Number of running pausedWhile() calls; the stream is read only while this is 0. */
+  private pauseCount = 0;
+
   private error?: Error;
   complete = false;
 
@@ -129,6 +132,20 @@ export class SparqlMatchSession {
     return { ids, rows: ids.flatMap((id) => this.rowsById.get(id) ?? []) };
   }
 
+  /**
+   * Stops reading the match stream while `work` runs, so it doesn't compete for the CPU.
+   * Comunica keeps filling its internal buffer and finishes HTTP requests already in flight.
+   */
+  async pausedWhile<T>(work: () => Promise<T>): Promise<T> {
+    this.pauseCount++;
+    try {
+      return await work();
+    } finally {
+      this.pauseCount--;
+      this.notify();
+    }
+  }
+
   private pageIds(page: number, perPage: number): string[] {
     return [...this.ids].slice((page - 1) * perPage, page * perPage);
   }
@@ -156,6 +173,9 @@ export class SparqlMatchSession {
       try {
         signal.throwIfAborted();
         for await (const row of stream) {
+          if (this.pauseCount > 0) {
+            await this.wait(() => this.pauseCount === 0, signal);
+          }
           signal.throwIfAborted();
           const id = row.get('s');
           if (id?.termType !== 'NamedNode') {
@@ -282,12 +302,14 @@ export async function* searchCompleteSparqlStreaming(
   const matchMs = Math.round(performance.now() - matchStart);
 
   const fieldsStart = performance.now();
-  const linkedBindings = await lookupByIds(
-    engine,
-    sources,
-    LINKED_FIELDS_TEMPLATE,
-    toLinkedIds(rows),
-    signal,
+  const linkedBindings = await matches.pausedWhile(() =>
+    lookupByIds(
+      engine,
+      sources,
+      LINKED_FIELDS_TEMPLATE,
+      toLinkedIds(rows),
+      signal,
+    ),
   );
   const fieldsMs = Math.round(performance.now() - fieldsStart);
   const response = toSearchResponseFromBindings(rows, {
@@ -318,20 +340,23 @@ export async function* searchSparqlStreaming(
   const matchMs = Math.round(performance.now() - matchStart);
 
   const fieldsStart = performance.now();
-  const fields = await lookupByIds(
-    engine,
-    sources,
-    RECORD_FIELDS_TEMPLATE,
-    pageIds,
-    signal,
-  );
-  const linkedBindings = await lookupByIds(
-    engine,
-    sources,
-    LINKED_FIELDS_TEMPLATE,
-    toLinkedIds(fields),
-    signal,
-  );
+  const { fields, linkedBindings } = await matches.pausedWhile(async () => {
+    const fields = await lookupByIds(
+      engine,
+      sources,
+      RECORD_FIELDS_TEMPLATE,
+      pageIds,
+      signal,
+    );
+    const linkedBindings = await lookupByIds(
+      engine,
+      sources,
+      LINKED_FIELDS_TEMPLATE,
+      toLinkedIds(fields),
+      signal,
+    );
+    return { fields, linkedBindings };
+  });
   const fieldsMs = Math.round(performance.now() - fieldsStart);
   const response = toSearchResponseFromBindings(fields, {
     page,
