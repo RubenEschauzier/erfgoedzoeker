@@ -8,7 +8,9 @@ import {
   from,
   map,
   Observable,
+  of,
   shareReplay,
+  switchMap,
   timeout,
 } from 'rxjs';
 import { ConfigService } from '../config/config.service';
@@ -73,6 +75,7 @@ export class SparqlFederationApiService extends ApiService {
 
   private previousSparqlSearch?: AbortController;
   private previousSparqlAutocomplete?: AbortController;
+  private previousSparqlDetails?: AbortController;
 
   /**
    * Runs the search on GraphQL and SPARQL and shows the source chosen in the UI; both are logged
@@ -241,42 +244,42 @@ export class SparqlFederationApiService extends ApiService {
     return this.sparql;
   }
 
+
+  /** The record from the source chosen in the UI, like search(). */
   details(id: string): Observable<NodeModel> {
-    return this.request<NodeByIdQuery, NodeByIdQueryVariables>(
-      NodeByIdDocument,
-      { id },
-    ).pipe(
-      map((data) => {
-        const preferredLanguage = this.preferredLanguage;
-        const creativeWork = data.creativeWorks.items[0];
-        if (creativeWork)
-          return mapCreativeWork(creativeWork, preferredLanguage);
-
-        const dataset = data.datasets.items[0];
-        if (dataset) return mapDataset(dataset, preferredLanguage);
-
-        const occupation = data.occupations.items[0];
-        if (occupation) return mapOccupation(occupation, preferredLanguage);
-
-        const organization = data.organizations.items[0];
-        if (organization)
-          return mapOrganization(organization, preferredLanguage);
-
-        const person = data.persons.items[0];
-        if (person) return mapPerson(person, preferredLanguage);
-
-        const place = data.places.items[0];
-        if (place) return mapPlace(place, preferredLanguage);
-
-        const term = data.terms.items[0];
-        if (term) return mapTerm(term, preferredLanguage);
-
-        throw new Error(`No node found with id: ${id}`);
-      }),
+    return defer(() =>
+      this.resultSource.source() === 'sparql'
+        ? (this.sparqlDetails(id) ?? this.graphqlDetails(id))
+        : this.graphqlDetails(id),
     );
   }
 
-  graphqlDetails(id: string){
+  /**
+   * The record from the SPARQL federation, or from GraphQL when no source has it.
+   * @param id The record IRI
+   * @returns The record, or undefined without federation members
+   */
+  private sparqlDetails(id: string): Observable<NodeModel> | undefined {
+    const client = this.sparqlClient();
+    if (!client) {
+      return undefined;
+    }
+    this.previousSparqlDetails?.abort();
+    this.previousSparqlDetails = new AbortController();
+
+    return client
+      .run(
+        'details',
+        { id, preferredLanguage: this.preferredLanguage },
+        this.previousSparqlDetails.signal,
+      )
+      .pipe(
+        timeout({ first: SPARQL_TIMEOUT_MS }),
+        switchMap((node) => (node ? of(node) : this.graphqlDetails(id))),
+      );
+  }
+
+  private graphqlDetails(id: string): Observable<NodeModel> {
     return this.request<NodeByIdQuery, NodeByIdQueryVariables>(
       NodeByIdDocument,
       { id },

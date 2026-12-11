@@ -3,6 +3,8 @@
 
   <app-back-to-search />
 
+  <app-result-source-switch (sourceChange)="onSourceChange()" />
+
   @if (loading()) {
     <app-loading-spinner size="lg" padding="lg" />
   } @else if (error()) {

@@ -6,11 +6,14 @@ import type {
   SparqlSearchParams,
   SparqlSearchResult,
 } from './sparql-search-streaming';
+import type { NodeModel } from '../../node/types/node.model';
+import type { SparqlDetailsParams } from './sparql-details';
 
 /** Operations the worker runs: their params and the results they emit. */
 export interface SparqlOperations {
   search: { params: SparqlSearchParams; result: SparqlSearchResult };
   autocomplete: { params: SparqlAutocompleteParams; result: SearchResponse };
+  details: { params: SparqlDetailsParams; result: NodeModel | undefined };
 }
 
 export type SparqlOperation = keyof SparqlOperations;

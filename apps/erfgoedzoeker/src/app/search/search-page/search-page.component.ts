@@ -29,7 +29,7 @@ import { DrawerToggleButtonComponent } from './drawer-layout/drawer-toggle-butto
 import { FiltersComponent } from './filters/filters.component';
 import { Pagination } from '../../ui/pagination/pagination';
 import { ResultsCount } from './results-count/results-count';
-import { ResultSourceSwitchComponent } from './result-source-switch/result-source-switch.component';
+import { ResultSourceSwitchComponent } from '../../ui/result-source-switch/result-source-switch.component';
 import { SearchBarComponent } from './search-bar/search-bar.component';
 import { SearchSort } from './search-sort/search-sort';
 import { ViewSwitcherComponent } from './view-switcher/view-switcher.component';

@@ -270,7 +270,7 @@ function toStrings(values: RDF.Term[], preferredLanguage: string): string[] {
 }
 
 /** Same rule as the GraphQL normalizer: the preferred language if present, else the first value's language. */
-function pickPreferredLanguage(
+export function pickPreferredLanguage(
   values: RDF.Literal[],
   preferredLanguage: string,
 ): string[] {
@@ -300,11 +300,11 @@ function getOrCreate<K, V>(map: Map<K, V>, key: K, create: () => V): V {
   return value;
 }
 
-function unwrap(values: string[]): MaybeMultiple<string> {
+export function unwrap(values: string[]): MaybeMultiple<string> {
   return values.length === 1 ? values[0] : values;
 }
 
 /** https://schema.org/VisualArtwork → VisualArtwork */
-function localName(iri: string): string {
+export function localName(iri: string): string {
   return iri.split(/[#/]/).filter(Boolean).pop() ?? iri;
 }

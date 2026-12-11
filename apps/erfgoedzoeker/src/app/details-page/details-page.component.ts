@@ -25,6 +25,7 @@ import { PageTitleService } from '../ui/page-title/page-title.service';
 import { BackToSearchComponent } from './back-to-search/back-to-search.component';
 import { BreadcrumbService } from './breadcrumbs/breadcrumb.service';
 import { BreadcrumbComponent } from './breadcrumbs/breadcrumb/breadcrumb.component';
+import { ResultSourceSwitchComponent } from '../ui/result-source-switch/result-source-switch.component';
 import { WipBannerComponent } from '../ui/wip-banner/wip-banner.component';
 
 @Component({
@@ -36,8 +37,9 @@ import { WipBannerComponent } from '../ui/wip-banner/wip-banner.component';
     BackToSearchComponent,
     LoadingSpinnerComponent,
     ErrorAlertComponent,
-    WipBannerComponent
-],
+    ResultSourceSwitchComponent,
+    WipBannerComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './details-page.component.html',
 })
@@ -53,6 +55,7 @@ export class DetailsPageComponent implements OnInit, OnDestroy {
   private pageTitleService = inject(PageTitleService);
   private configService = inject(ConfigService);
   private routeSubscription?: Subscription;
+  private detailsSubscription?: Subscription;
 
   protected presentationConfig = computed(() => {
     const detailsPresentation = this.configService.detailsPresentation();
@@ -79,15 +82,23 @@ export class DetailsPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.routeSubscription?.unsubscribe();
+    this.detailsSubscription?.unsubscribe();
+  }
+
+  /** Reloads the record from the source just chosen in the result source switch. */
+  protected onSourceChange(): void {
+    this.fetchData();
   }
 
   private fetchData() {
     if (!this.id) return;
+    // A response still on its way must not overwrite the one from another source or record.
+    this.detailsSubscription?.unsubscribe();
 
     this.loading.set(true);
     this.error.set(null);
 
-    this.apiService.details(this.id).subscribe({
+    this.detailsSubscription = this.apiService.details(this.id).subscribe({
       next: (response: NodeModel) => {
         console.log('Details response:', response);
         this.data.set(response);

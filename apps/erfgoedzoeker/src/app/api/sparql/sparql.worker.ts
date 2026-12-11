@@ -18,6 +18,7 @@ import type {
   SparqlWorkerReply,
   SparqlWorkerRequest,
 } from './sparql-worker-client';
+import { detailsSparql } from './sparql-details';
 
 // Typed as Worker: same postMessage/onmessage API as the worker scope (the app tsconfig has no webworker lib).
 const scope = self as unknown as Worker;
@@ -38,6 +39,9 @@ const operations: {
   search,
   autocomplete: async function* (params, signal) {
     yield await autocompleteSparql(engine, sources, params, signal);
+  },
+  details: async function* (params, signal) {
+    yield await detailsSparql(engine, sources, params, signal);
   },
 };
 

@@ -31,7 +31,7 @@
           </div>
         </div>
 
-        <app-result-source-switch />
+        <app-result-source-switch (sourceChange)="store.refresh()" />
 
         @if (store.error()) {
           <div class="mt-6">

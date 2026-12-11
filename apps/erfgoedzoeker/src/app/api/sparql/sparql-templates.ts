@@ -84,6 +84,53 @@ SELECT ?s ?p ?o WHERE {
   BIND(s:name AS ?p)
 }`;
 
+
+/**
+ * The fields of one CreativeWork for the detail page, for {{id}} (an IRI like `<https://…>`):
+ * one row per value, with the predicate in ?p and the value in ?o, as RECORD_FIELDS_TEMPLATE.
+ * Values that are IRIs (terms, persons, places, media, Role and QuantitativeValue nodes) need
+ * DETAIL_LINKED_FIELDS_TEMPLATE for their name and inner fields.
+ *
+ * Left out: sdDatePublished (hidden on the page), foaf:isPrimaryTopicOf and rdfs:seeAlso
+ * (catalog records), and GraphQL fields the server computes (dataset, publisher, iiifManifest).
+ */
+export const DETAIL_FIELDS_TEMPLATE = `PREFIX s: <https://schema.org/>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+SELECT ?s ?p ?o WHERE {
+  VALUES ?s { {{id}} }
+  ?s ?p ?o .
+  FILTER(?p IN (rdf:type, s:name, s:alternateName, s:sameAs, s:description, s:abstract, s:text, s:identifier,
+    s:dateCreated, s:temporalCoverage, s:copyrightNotice,
+    s:additionalType, s:artform, s:genre, s:about, s:material,
+    s:creator, s:contributor, s:relatedTo,
+    s:contentLocation, s:locationCreated,
+    s:size, s:associatedMedia, s:isBasedOn, s:isPartOf, s:hasPart))
+}`;
+
+/**
+ * Fields of the resources in {{ids}} (space-separated IRIs), as in LINKED_FIELDS_TEMPLATE, for
+ * every kind of linked resource on the detail page:
+ * - terms, places, persons, collections: s:name (foaf:name for some agents), s:sameAs
+ * - MediaObject: s:thumbnailUrl, s:contentUrl, s:license; the IIIF manifest is the one whose
+ *   s:encodingFormat is `application/ld+json;profile="http://iiif.io/api/presentation/3/context.json"`
+ * - Role (contributor): s:roleName and s:contributor, an IRI whose name needs a second run
+ *   of this template
+ * - QuantitativeValue (size): s:value, s:unitText, s:unitCode, s:valueReference, s:description
+ * - PropertyValue (identifier): s:value, s:propertyID
+ * - Statement (hasPart): s:text
+ */
+export const DETAIL_LINKED_FIELDS_TEMPLATE = `PREFIX s: <https://schema.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+SELECT ?o ?linkedP ?linkedO WHERE {
+  VALUES ?o { {{ids}} }
+  ?o ?linkedP ?linkedO .
+  FILTER(?linkedP IN (s:name, foaf:name, s:sameAs,
+    s:thumbnailUrl, s:contentUrl, s:encodingFormat, s:license,
+    s:roleName, s:contributor,
+    s:value, s:unitText, s:unitCode, s:valueReference, s:description, s:text, s:propertyID,
+    s:latitude, s:longitude, s:geo))
+}`;
+
 /** Replaces every {{key}} in the template. Throws if a placeholder has no value. */
 export function fillTemplate(
   template: string,

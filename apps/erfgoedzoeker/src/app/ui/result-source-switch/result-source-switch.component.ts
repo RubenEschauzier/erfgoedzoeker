@@ -1,19 +1,20 @@
 import {
-    ChangeDetectionStrategy,
-    Component,
-    computed,
-    inject,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  output,
 } from '@angular/core';
 import {
-    ResultSource,
-    ResultSourceService,
-} from '../../../api/sparql/source-comparison.service';
-import { ConfigService } from '../../../config/config.service';
-import { SearchStore } from '../../state/search.store';
+  ResultSource,
+  ResultSourceService,
+} from '../../api/sparql/source-comparison.service';
+import { ConfigService } from '../../config/config.service';
 
 /**
- * DEV-ONLY (sparql-federation pilot): switches the shown search results between the GraphQL
+ * DEV-ONLY (sparql-federation pilot): switches the shown data between the GraphQL
  * integration layer and SPARQL federation (Comunica). Only shown with the sparql-federation API.
+ * The page reloads its data on `sourceChange`.
  */
 @Component({
   selector: 'app-result-source-switch',
@@ -23,7 +24,9 @@ import { SearchStore } from '../../state/search.store';
 export class ResultSourceSwitchComponent {
   private configService = inject(ConfigService);
   private resultSource = inject(ResultSourceService);
-  private searchStore = inject(SearchStore);
+
+  /** Emits the newly chosen source, after the ResultSourceService is updated. */
+  readonly sourceChange = output<ResultSource>();
 
   protected readonly visible = computed(
     () => this.configService.apiType() === 'sparql-federation',
@@ -37,6 +40,6 @@ export class ResultSourceSwitchComponent {
   protected select(source: ResultSource): void {
     if (source === this.source()) return;
     this.resultSource.set(source);
-    this.searchStore.refresh();
+    this.sourceChange.emit(source);
   }
 }
